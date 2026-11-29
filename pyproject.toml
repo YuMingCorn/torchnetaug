@@ -42,6 +42,12 @@ norecursedirs = ["netaug", ".git", ".venv"]
 line-length = 120
 extend-exclude = ["netaug", ".audit", "*.md"]
 
+[tool.ruff.lint]
+ignore = ["N812"]
+
+[tool.ty.environment]
+extra-paths = ["scripts"]
+
 [tool.ty.src]
 exclude = ["netaug", ".audit"]
 
