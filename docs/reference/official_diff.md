@@ -2,7 +2,7 @@
 
 **繁體中文** | [English](official_diff.en.md)
 
-本文件逐項對照 torchnetaug 與官方實作的通道排序與訓練迴圈。官方實作指 tinyml 的 NetAug 實作；深度增強另參考 Once-for-All。設計見 [design.md](design.md)，術語見 [glossary.md](glossary.md)。
+本文件逐項對照 torchnetaug 與官方實作的通道排序與訓練迴圈。官方實作指 tinyml 的 NetAug 實作；深度增強另參考 Once-for-All。設計見 [design.md](../explanation/design.md)，術語見 [glossary.md](glossary.md)。
 
 ## 重點
 
@@ -54,7 +54,7 @@
 - **排序時機（第 13 列）**：範例和官方的差異是範例跳過第 0 個 epoch。`--sort-every 1` 對應官方的「每個 epoch」。官方在寬度增強停止後不再排序；範例沒有分開的寬度與 expand 階段，所以在停止增強後不再排序。
 - **loss（第 19 列）**：範例的 `crit` 不用 label smoothing，官方用 0.1。`alpha=1`（預設）時，兩次 `backward` 的梯度直接相加，和官方等價。
 - **DDP（第 14 列）**：「各 rank 權重相同時結果相同」是推論，沒有實測。
-- **optimizer 狀態（第 11 列）**：動量錯位的後果來自玩具實驗，數字見 [design.md 第 5.1 節](design.md#51-正確性證明)的定理 3。
+- **optimizer 狀態（第 11 列）**：動量錯位的後果來自玩具實驗，數字見 [design.md 第 5.1 節](../explanation/design.md#51-正確性證明)的定理 3。
 - **lr 排程（第 20 列）**：官方的 `warmup_lr` 等於 `base_lr`，所以單一行程時 warmup 沒有作用；範例從接近 0 開始 warmup。這是配方差異，不影響套件本身。
 
 ## 範例：官方的範圍與公式

@@ -2,7 +2,7 @@
 
 **繁體中文** | [English](experiments.en.md)
 
-日期：2026-11-19（CIFAR-10）、2026-11-23–24（CIFAR-100）、2026-11-27（排序消融，第 4.7 節）。程式設計與正確性驗證見 [design.md](design.md)，專案總結見 [summary.md](../summary.md)，術語見 [glossary.md](glossary.md)。
+日期：2026-11-19（CIFAR-10）、2026-11-23–24（CIFAR-100）、2026-11-27（排序消融，第 4.7 節）。程式設計與正確性驗證見 [design.md](design.md)，專案結論見 [README.md](../../README.md)，術語見 [glossary.md](../reference/glossary.md)。
 
 ## 1. 重點
 
@@ -106,7 +106,7 @@ CIFAR-10 的效果很小。本節檢查原因：設定不適合、實作有問�
 | 對照：×0.25 baseline，weight decay 5e-5 | 8 | 31.17 | −1.37 [−2.19, −0.55] | −1.60 [−2.47, −0.74] | 沒有實質增益 |
 | 對照：×0.25 baseline，80 epoch | 8 | 34.09 | **+1.54 [+0.85, +2.24]** | +1.58 [+0.97, +2.19] | 有增益 |
 
-![配對差異](figures/paired_diff.png)
+![配對差異](../figures/paired_diff.png)
 
 - 沒有任何 NetAug 設定得到測試增益。×0.25 的預設 NetAug、後半停止增強、每 epoch 排序與整個模型抽 ×1/×2 四種設定皆判定為「沒有實質增益」（其中預設 NetAug 的上限 +0.49 只比門檻低 0.01）。
 - 多訓練 40 epoch 有顯著增益。本環境中 NetAug 每步時間約是 baseline 的 2.6 倍（論文為 +16.7%），所以這個計算量比較只適用於本環境。
@@ -115,9 +115,9 @@ CIFAR-10 的效果很小。本節檢查原因：設定不適合、實作有問�
 
 ### 4.3 匯出的寬模型
 
-![寬度倍數](figures/acc_vs_width_mult.png)
+![寬度倍數](../figures/acc_vs_width_mult.png)
 
-![參數量](figures/acc_vs_params.png)
+![參數量](../figures/acc_vs_params.png)
 
 | base 寬度 | 匯出 ×2 | 匯出 ×3 | 同寬度單獨訓練 |
 |---|---|---|---|
@@ -130,7 +130,7 @@ CIFAR-10 的效果很小。本節檢查原因：設定不適合、實作有問�
 
 ### 4.4 梯度
 
-![梯度](figures/gradient.png)
+![梯度](../figures/gradient.png)
 
 每 20 步記錄增強梯度與 base 梯度在 base 權重上的 cosine 與長度比。三種寬度的 cosine 都在 0.82 到 0.93，長度比在 0.87 到 0.97。cosine 0.82 到 0.92 時，垂直於 base 梯度的分量仍有 base 梯度長度的約 40% 到 57%，所以不能說增強梯度沒有新資訊。結果符合「NetAug 在這裡主要像放大步長」，但檢查這個想法的 lr 0.2 對照是「無法判定」，所以未證實。
 
@@ -157,7 +157,7 @@ CIFAR-10 的效果很小。本節檢查原因：設定不適合、實作有問�
 
 ### 4.7 排序消融（3 個 seed）
 
-本節檢查通道排序的三個選擇是否影響訓練結果：排序範圍、重要度的合計方式，以及排序時怎麼處理 optimizer 狀態。官方實作只排序 inner 群組、重要度只用一個讀取者，而且排序時不重排動量。本套件預設排序所有可增強群組、加總所有 dense 讀取者的重要度，並重排 optimizer 狀態。差異見 [official_diff.md](official_diff.md)，排序的設計見 [design.md 第 5 節](design.md#5-通道排序)。
+本節檢查通道排序的三個選擇是否影響訓練結果：排序範圍、重要度的合計方式，以及排序時怎麼處理 optimizer 狀態。官方實作只排序 inner 群組、重要度只用一個讀取者，而且排序時不重排動量。本套件預設排序所有可增強群組、加總所有 dense 讀取者的重要度，並重排 optimizer 狀態。差異見 [official_diff.md](../reference/official_diff.md)，排序的設計見 [design.md 第 5 節](design.md#5-通道排序)。
 
 每個設定只改變一個因素，參考設定是 `all`。除了 `none`，所有設定都每個 epoch 排序一次（`--sort-every 1`）。實驗用 CIFAR-100、40 epoch、seed 0、1、2，模型是 MobileNetV2（`mbv2_035`）與 TinyResNet（`resnet_tiny`），共 45 次執行，全部在 RTX 3060 Ti 上以 bf16 執行。`resnet_tiny` 沒有 closed 群組，`closed` 會等於 `inner`，所以不執行。
 
@@ -202,7 +202,7 @@ CIFAR-100，40 epoch，seed 0, 1, 2。
 | resnet_tiny | `all-keep` | 3 | 58.27 | −1.43 [−4.89, +2.02] | −1.53 [−5.46, +2.40] | 59.65 | 61.30 | 61.72 | 61.75 | 39 | 11.6 / 12 | 0 | 0 | 6.1e-05 | 5.3 |
 | resnet_tiny | `all-rebuild` | 3 | 58.40 | −1.31 [−3.53, +0.92] | −1.40 [−3.70, +0.90] | 59.83 | 61.33 | 61.78 | 62.00 | 39 | 11.6 / 12 | 0 | 0.7 | 9.2e-05 | 5.4 |
 
-![排序消融](figures/sort_ablation.png)
+![排序消融](../figures/sort_ablation.png)
 
 觀察：
 

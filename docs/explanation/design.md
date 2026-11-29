@@ -2,7 +2,7 @@
 
 **繁體中文** | [English](design.en.md)
 
-用法見 [README](../README.md)，實驗見 [experiments.md](experiments.md)，術語見 [glossary.md](glossary.md)。本文件的 Python 範例由 `tests/test_docs.py` 執行。
+用法見 [README](../../README.md) 與 [usage.md](../howto/usage.md)，實驗見 [experiments.md](experiments.md)，術語見 [glossary.md](../reference/glossary.md)。本文件的 Python 範例由 `tests/test_docs.py` 執行。
 
 ## 重點
 
@@ -10,7 +10,7 @@
 2. **動態層以最大寬度存權重**：base 模型的權重在前段，所以 base 模式的輸出等於原始模型（第 3 節）。
 3. **一個群組一個排列**：排序不改變最大寬度網路的函數（第 5 節，含證明）。
 4. **匯出回傳原始類別**：任何寬度都能匯出成普通 PyTorch 模型（第 6 節）。
-5. **正確性有測試鏈**：609 個測試把每一環和普通 PyTorch 模型比對（第 9 節）。
+5. **正確性有測試鏈**：611 個正確性與文件測試把每一環和普通 PyTorch 模型比對（第 9 節）。
 
 ## 1. 總覽
 
@@ -384,7 +384,7 @@ assert set(perms) == {g for g, info in kinds.items() if info.kind == "inner"}
 
 **重要度的差異。** 官方只看一個讀取者，也就是 block 的 point conv（[`utils.py` L174–L177](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/models/netaug/utils.py#L174-L177)）。本套件加總所有 dense 讀取者的原始 L1，所以 kernel 大的讀取者權重較高：**玩具網路**中，一個 3×3 讀取者占總和的 50%。`inner` 群組只有一個 dense 讀取者時，兩者逐元素相等（測試驗證 MBv2）。帶 SE 的 block 中，expand 群組有兩個 dense 讀取者（point conv 與 SE 的第一個 conv），所以和官方不同。
 
-逐項對照與行號連結見 [official_diff.md](official_diff.md)。
+逐項對照與行號連結見 [official_diff.md](../reference/official_diff.md)。
 
 ## 6. 匯出
 
@@ -517,7 +517,7 @@ flowchart TD
     T --> E --> Z["部署的模型 = 訓練出的 base 模型"]
 ```
 
-`uv run pytest` 共 609 個測試。測試在 float64 下以緊容差比對，並先隨機化所有參數與 BN 統計值，避免預設值掩蓋錯誤。
+`uv run pytest` 共 618 個測試，其中 611 個是套件正確性與文件範例測試，另外 7 個檢查程式碼與文件規範。正確性測試在 float64 下以緊容差比對，並先隨機化所有參數與 BN 統計值，避免預設值掩蓋錯誤。
 
 | 測試檔 | 數量 | 驗證的事 |
 |---|---|---|
@@ -530,7 +530,8 @@ flowchart TD
 | `test_onnx.py` | 12 | 匯出模型經 dynamo 與 TorchScript 轉 ONNX，onnxruntime 輸出一致（差異 < 2e-8） |
 | `test_group_kinds.py` | 31 | 4 個 torchvision 模型的群組類別數量；block 的判定與 `blocks=`；`scope` 的鍵與錯誤；只排一種類別時最大寬度網路的函數不變 |
 | `test_dynamic_usage.py` | 8 | 手動使用動態層；拒絕含動態層的模型 |
-| `test_docs.py` | 6 | 文件範例可執行 |
+| `test_docs.py` | 8 | 文件範例可執行 |
+| `test_standards.py` | 7 | 程式碼註解、命名與 ASD-STE100 規範檢查腳本 |
 
 突變測試確認這些測試有效。下列錯誤都會讓對應的測試失敗：`netaug_step` 忽略 `alpha`、改用不同的增強網路、只重排生產者的輸出、把排序改成遞增或隨機。排序後的有序性以相對容差檢查（float64 為 1e-9，float32 為 1e-5），因為其他群組的排列會改變加總順序。
 
@@ -538,7 +539,7 @@ flowchart TD
 
 ## 10. 與官方實作的差異
 
-下表是摘要。20 項逐項對照、性質分類與行號連結見 [official_diff.md](official_diff.md)。
+下表是摘要。20 項逐項對照、性質分類與行號連結見 [official_diff.md](../reference/official_diff.md)。
 
 | 項目 | 官方實作 | `torchnetaug` |
 |---|---|---|

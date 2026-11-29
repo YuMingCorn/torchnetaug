@@ -2,13 +2,13 @@
 
 [繁體中文](experiments.md) | **English**
 
-Dates: 2026-11-19 (CIFAR-10), 2026-11-23–24 (CIFAR-100), 2026-11-27 (sorting ablation, Section 4.7). For the code design and correctness verification, see [design.en.md](design.en.md). For the project summary, see [summary.en.md](../summary.en.md). For terms, see [glossary.md](glossary.md).
+Dates: 2026-11-19 (CIFAR-10), 2026-11-23–24 (CIFAR-100), 2026-11-27 (sorting ablation, Section 4.7). For the code design and correctness verification, see [design.en.md](design.en.md). For the project conclusion, see [README.en.md](../../README.en.md). For terms, see [glossary.md](../reference/glossary.md).
 
 ## 1. Key points
 
 1. **NetAug did not significantly improve the test accuracy of the base model.** On CIFAR-10 the gain is at most +0.34 percentage points, smaller than the seed noise. On CIFAR-100 (8 seeds per setting), no NetAug setting has a 95% confidence interval with a lower bound above 0.
 2. **A baseline trained for 40 more epochs gives a significant gain**: +1.54 percentage points (95% CI [+0.85, +2.24]). It uses about 2 times the compute, still less than the 2.6 times of NetAug in this environment.
-3. **The training accuracy goes up, but the test accuracy does not** (+0.7 to +1.3 percentage points per seed on CIFAR-10; +1.16 percentage points on average at CIFAR-100 ×1). Depth augmentation, channel sorting and the recipe options of the official implementation did not change the result (on MobileNetV2, sorting reduced the loss from NetAug in every seed, but NetAug stayed below the baseline; see Section 4.7).
+3. **Training accuracy rises, but test accuracy does not.** Training accuracy rises by +0.7 to +1.3 points on CIFAR-10 and +1.16 points on CIFAR-100 ×1. Depth augmentation, sorting, and official recipe options did not change the outcome. On MobileNetV2, sorting reduced the NetAug loss in every seed, but NetAug stayed below baseline (Section 4.7).
 4. **Exported wide models are 1.3 to 20.5 percentage points below models of the same width trained alone.** MobileNetV2 is worse with NetAug (below the baseline in all 3 seeds). The cause is not known.
 5. **No implementation error was found.** For all exported models, the output difference from the dynamic model is 0.
 
@@ -35,7 +35,7 @@ flowchart LR
 
 ### 3.1 Width augmentation
 
-3 seeds per setting. `+sort10` means the channels are sorted every 10 epochs.
+3 seeds per setting. `+sort10` sorts channels every 10 epochs.
 
 | Method | test acc (%) | train acc (%) | Paired difference (points) |
 |---|---|---|---|
@@ -55,16 +55,16 @@ Each width exported from the NetAug model, compared with a model of the same wid
 
 Observations:
 
-- The gain of the base is smaller than the standard deviation of the paired difference, and in each method one of the 3 seeds is negative.
+- The base gain stays below the standard deviation of the paired difference. One of the 3 seeds is negative for each method.
 - The training accuracy goes up by 0.7 to 1.3 percentage points for every seed. This agrees with the mechanism "reduce underfitting", but the test accuracy does not go up with it.
-- From ×1.5 up, the exported wide models are 1.3 to 3.2 percentage points lower, and the gap grows with the width. The added channels get gradients only when they are sampled.
-- The gain of the paper (ImageNet, MobileNetV2-Tiny, 150 epochs, +1.6 percentage points) was not reproduced. The dataset, the model and the training length are all different. The official default also stops width augmentation for the last 75 epochs (only the expand ratio is still sampled) and sorts every epoch; this experiment augments for the whole run and sorts every 10 epochs.
+- From ×1.5 up, the exported wide models are 1.3 to 3.2 percentage points lower, and the gap grows with the width. Added channels get gradients only when sampling selects them.
+- We did not reproduce the paper's gain (ImageNet, MobileNetV2-Tiny, 150 epochs, +1.6 points). The dataset, model, and training length all differ. The official default stops width augmentation for the last 75 epochs and sorts every epoch. This experiment augments throughout training and sorts every 10 epochs.
 
 ### 3.2 Channel sorting
 
-- In 9 sorts (3 seeds × epochs 10, 20, 30), the largest change of the max-width output is 8.6e-6 (the logits are about 20 to 31). So sorting keeps the function on really trained weights.
-- **None of the 9 sorts moved any channel into the base.** The added channels use the default initialization, and PyTorch scales it by the number of input channels, so the new weights are smaller (for example, in `layers.0.conv1` the standard deviation is about 0.070 in the base block and 0.039 in the new block). Before training, the smallest importance of the base channels in each group is already 1.06 to 1.19 times the largest importance of the new channels. During training the base channels get a gradient at every step, so the gap stays.
-- Sorting only changes which channels the middle widths keep (before training, 168 to 188 of the 720 channels kept by ×2 are swapped). So `+sort10` helps the wider models a little (×1.5 +0.52, ×2.0 +0.26), and the difference at the base should be read as seed noise.
+- Across 9 sorts (3 seeds at epochs 10, 20, and 30), the largest max-width output change is 8.6e-6 against logits of 20 to 31. So sorting keeps the function on really trained weights.
+- **None of the 9 sorts moved any channel into the base.** Added channels use default PyTorch initialization, which scales by input channel count, so new weights start smaller. For example, in `layers.0.conv1` the standard deviation is 0.070 in the base block and 0.039 in the new block. Before training, the minimum base-channel importance already equals 1.06 to 1.19 times the maximum new-channel importance. During training, base channels receive gradients at every step, so the gap stays.
+- Sorting changes only which channels middle widths keep (168 to 188 of 720 channels at ×2 swap before training). Thus `+sort10` helps wider models slightly (×1.5 +0.52, ×2.0 +0.26). Treat the base difference as seed noise.
 
 ### 3.3 Depth augmentation
 
@@ -77,7 +77,7 @@ One extra block after the last block of each stage (`--depth 1`), 3 seeds per se
 | Width + depth augmentation | 86.96 ± 0.05 | 92.77 ± 0.21 | +0.04 ± 0.34 |
 
 - Depth augmentation has no measurable effect on the base, and it does not make width augmentation better.
-- The exported network with all extra blocks on has 56% more parameters (274,802 versus 176,402) but the same accuracy (86.92 ± 0.17). The extra blocks are residual copies that start as identity functions and are trained only when sampled, so they learn almost nothing in 40 epochs.
+- The exported network with all extra blocks on has 56% more parameters (274,802 versus 176,402) but the same accuracy (86.92 ± 0.17). Extra blocks start as identity residual copies and train only when sampled, so they learn almost nothing in 40 epochs.
 
 ## 4. CIFAR-100 diagnosis
 
@@ -86,8 +86,8 @@ The effect on CIFAR-10 is small. This section checks why: the setup does not sui
 ### 4.1 Design
 
 - **An underfitting setup.** CIFAR-100, TinyResNet at base width ×0.25 (2, 4, 8, 16 channels), with a training accuracy of only 33.8%. ×0.5 and ×1 are also tested.
-- **Reading rules fixed in advance.** For the 95% confidence interval (t distribution) of the paired difference: lower bound above 0 means "gain"; upper bound below +0.5 percentage points means "no real gain"; otherwise "inconclusive".
-- **Controls.** lr 0.2 with weight decay 2.5e-4 (NetAug adds two losses, which is like a larger gradient); a baseline trained for 80 epochs (2 times the compute, less than the about 2.6 times of NetAug in this environment); ×2 and ×3 models trained alone.
+- **Reading rules fixed in advance.** We use the 95% t-distribution confidence interval of the paired difference. A lower bound above 0 means "gain"; an upper bound below +0.5 points means "no real gain"; otherwise "inconclusive".
+- **Controls.** We run lr 0.2 with weight decay 2.5e-4 because adding two losses scales the gradient. We also run an 80-epoch baseline (2× compute, below NetAug's 2.6× here) and standalone ×2 and ×3 models.
 
 ### 4.2 Base model
 
@@ -106,18 +106,18 @@ The effect on CIFAR-10 is small. This section checks why: the setup does not sui
 | Control: ×0.25 baseline, weight decay 5e-5 | 8 | 31.17 | −1.37 [−2.19, −0.55] | −1.60 [−2.47, −0.74] | No real gain |
 | Control: ×0.25 baseline, 80 epochs | 8 | 34.09 | **+1.54 [+0.85, +2.24]** | +1.58 [+0.97, +2.19] | Gain |
 
-![Paired differences](figures/paired_diff.png)
+![Paired differences](../figures/paired_diff.png)
 
-- No NetAug setting gives a test gain. At ×0.25, default NetAug, stopping augmentation for the second half, sorting every epoch and sampling ×1/×2 for the whole model all read as "no real gain" (for default NetAug the upper bound, +0.49, is 0.01 below the threshold).
-- 40 more epochs of training give a significant gain. In this environment one NetAug step takes about 2.6 times the baseline step (the paper reports +16.7%), so this compute comparison applies only to this environment.
-- The difference in training accuracy grows with the base width (×0.25 +0.08, ×0.5 +0.67, ×1 +1.16). At ×1 the 95% confidence interval lies above 0, yet the test accuracy still shows no gain (−0.10), the same as ResNet50 in the paper.
+- No NetAug setting gives a test gain. At ×0.25, default NetAug, second-half stop, per-epoch sorting, and global ×1/×2 all read as "no real gain". Default NetAug has upper bound +0.49, just 0.01 below the threshold.
+- 40 more epochs of training give a significant gain. Here one NetAug step takes 2.6× a baseline step (the paper reports +16.7%). Thus this compute comparison applies only to this environment.
+- The training-accuracy gap grows with base width (×0.25 +0.08, ×0.5 +0.67, ×1 +1.16). At ×1 the 95% CI lies above 0, yet test accuracy shows no gain (−0.10), matching ResNet50 in the paper.
 - The paper says smaller models gain more. Here the most underfitting model, ×0.25, gains the least.
 
 ### 4.3 Exported wide models
 
-![Width multiplier](figures/acc_vs_width_mult.png)
+![Width multiplier](../figures/acc_vs_width_mult.png)
 
-![Parameter count](figures/acc_vs_params.png)
+![Parameter count](../figures/acc_vs_params.png)
 
 | Base width | Exported ×2 | Exported ×3 | Same width trained alone |
 |---|---|---|---|
@@ -125,22 +125,22 @@ The effect on CIFAR-10 is small. This section checks why: the setup does not sui
 | ×0.25, stop augmentation 0.5 | 34.33 | 34.73 | Same as above |
 | ×0.5 | 52.61 | 53.43 | 59.64 (×2) |
 
-- The exported wide models are 7.0 to 20.5 percentage points below models of the same width trained alone. When each group samples its own width, the whole ×3 network is almost never sampled. The networks actually sampled in training (19,000 to 92,000 parameters) give 36.97 ± 2.41% on average after export, while a 47,600-parameter model trained alone gives 47.04%.
-- **Wide-path check**: when the whole network samples ×1 or ×2 together, the exported ×2 gives 41.39 ± 1.19% (n=8). The ×2 network is trained in only about half of the steps, and the after-the-fact control, a ×2 model trained alone for 20 epochs, gives 43.23 ± 0.90% (n=8), 1.84 percentage points higher. This control was not designed in advance, so the reading is "inconclusive": no clear defect was seen, but the check does not prove that the wide path has no problem.
+- Exported wide models lag standalone models by 7.0 to 20.5 percentage points. Per-group sampling almost never samples the full ×3 network. Exported sampled networks (19k to 92k parameters) average 36.97 ± 2.41%, while a standalone 47.6k model reaches 47.04%.
+- **Wide-path check**: under global ×1/×2 sampling, exported ×2 reaches 41.39 ± 1.19% (n=8). The ×2 path updates in about half the steps. A post-hoc standalone 20-epoch ×2 model reaches 43.23 ± 0.90% (n=8), or 1.84 points higher. Because we added this control post hoc, the reading stays "inconclusive". It shows no clear defect, nor does it prove the wide path works cleanly.
 
 ### 4.4 Gradients
 
-![Gradients](figures/gradient.png)
+![Gradients](../figures/gradient.png)
 
-Every 20 steps, the cosine and the length ratio between the augmented gradient and the base gradient on the base weights are logged. For all three widths the cosine is 0.82 to 0.93 and the length ratio is 0.87 to 0.97. At a cosine of 0.82 to 0.92, the component perpendicular to the base gradient is still about 40% to 57% of the base gradient length, so it is wrong to say that the augmented gradient carries no new information. The result agrees with "NetAug acts mostly like a larger step size here", but the lr 0.2 control that checks this idea is "inconclusive", so the idea is not proven.
+We log cosine similarity and norm ratio between the augmented and base gradients every 20 steps. Across all three widths, cosine stays between 0.82 and 0.93 and norm ratio stays between 0.87 and 0.97. At cosine 0.82 to 0.92, the orthogonal component still reaches 40% to 57% of base gradient length. So the augmented gradient still carries new directions. The result fits "NetAug acts mostly like a larger step size here", but the lr 0.2 control stays "inconclusive".
 
 ### 4.5 Sorting
 
-With a sort every epoch, the 39 sorts of each seed move only 0 to 4 channels into the base in total, which agrees with Section 3.2.
+With per-epoch sorting, 39 sorts per seed move only 0 to 4 channels into base in total. This matches Section 3.2.
 
 ### 4.6 MobileNetV2 (preliminary, 1 seed)
 
-The gains of the paper come from MobileNet-class models, so torchvision MobileNetV2 (width 0.35, 520,000 parameters) was also tested.
+The gains of the paper come from MobileNet-class models, so we also tested torchvision MobileNetV2 (width 0.35, 520,000 parameters).
 
 | Setting | baseline | NetAug |
 |---|---|---|
@@ -148,18 +148,18 @@ The gains of the paper come from MobileNet-class models, so torchvision MobileNe
 | 40 epochs + 5 epochs warmup | 44.86% | 40.80% (exported ×2 42.27%, ×3 42.46%) |
 | 10 epochs | 20.7% | 13.0% |
 
-- The base loss of NetAug is higher than the baseline from the first epoch. In the first epoch the cosine between the augmented gradient and the base gradient is only 0.25 (length ratio 3.1); after that it is 0.4 to 0.64 (TinyResNet: 0.8 to 0.93).
-- 10-epoch ablations: NetAug with lr 0.05 gives 18.2%, NetAug with α=0 gives 19.6%, and the baseline with lr 0.2 and weight decay 2.5e-4 gives 20.8%. So the forward pass of the wrapper is not the cause, and doubling the step size alone does not make the baseline worse; the problem is in the gradient of the augmented loss.
-- A fan-out initialization of the added channels was worse (10 epochs: 10.0%) and was withdrawn. Warmup lowers the length ratio of the first epoch to 1.2, but the cosine is still only 0.12, and NetAug is still 4.1 percentage points lower.
-- This model is not suitable for a direct conclusion: the total stride is 32, so a 32×32 input becomes 1×1 at the end, and the baseline reaches only 41.6%. Width still helps: width 0.5 trained alone gives 45.02% (816,000 parameters).
+- The base loss of NetAug exceeds baseline from epoch 1. In epoch 1, gradient cosine is only 0.25 with length ratio 3.1. Later epochs reach 0.4 to 0.64 (TinyResNet reaches 0.8 to 0.93).
+- 10-epoch ablations: NetAug lr 0.05 gives 18.2%, NetAug α=0 gives 19.6%, and baseline lr 0.2 gives 20.8%. Thus the wrapper forward pass does not cause the drop, and doubling lr does not hurt baseline. The problem comes from the augmented-loss gradient.
+- Fan-out initialization of added channels performed worse (10.0% at 10 epochs), so we reverted it. Warmup lowers epoch-1 length ratio to 1.2, yet cosine stays 0.12 and NetAug still trails by 4.1 points.
+- This model cannot support a direct conclusion: total stride 32 shrinks 32×32 inputs to 1×1, leaving baseline at 41.6%. Width still helps: standalone width 0.5 reaches 45.02% (816,000 parameters).
 - For 40-epoch results with 3 seeds, see Section 4.7: baseline 41.08% to 41.81%, NetAug (no sorting) 13.46% to 36.50%.
 - The raw data is in `runs/diag/mbv2_default_init/`.
 
 ### 4.7 Sorting ablation (3 seeds)
 
-This section checks whether three choices of channel sorting change the training result: the sort scope, how the importance is combined, and what happens to the optimizer state at a sort. The official implementation sorts only inner groups, uses the importance of one reader, and does not permute the momentum at a sort. By default this package sorts every free group, sums the importance of all dense readers, and permutes the optimizer state. For the differences, see [official_diff.en.md](official_diff.en.md). For the design of sorting, see [Section 5 of design.en.md](design.en.md#5-channel-sorting).
+This section checks three channel-sorting choices: sort scope, importance aggregation, and optimizer state handling. The official implementation sorts only inner groups, uses one reader, and leaves momentum unpermuted. By default this package sorts every free group, sums all dense readers, and permutes optimizer state. For the differences, see [official_diff.en.md](../reference/official_diff.en.md). For sorting design, see [Section 5 of design.en.md](design.en.md#5-channel-sorting).
 
-Each setting changes one factor, and the reference setting is `all`. Every setting except `none` sorts once per epoch (`--sort-every 1`). The experiment uses CIFAR-100, 40 epochs and seeds 0, 1 and 2, with MobileNetV2 (`mbv2_035`) and TinyResNet (`resnet_tiny`): 45 runs in total, all in bf16 on the RTX 3060 Ti. `resnet_tiny` has no closed groups, so `closed` would equal `inner` and is not run.
+Each setting changes one factor against reference `all`. Every setting except `none` sorts once per epoch (`--sort-every 1`). We run CIFAR-100 for 40 epochs across seeds 0, 1, and 2 on `mbv2_035` and `resnet_tiny`. That totals 45 runs in bf16 on RTX 3060 Ti. `resnet_tiny` has no closed groups, so we skip `closed`.
 
 | Setting | Options | What it tests |
 |---|---|---|
@@ -202,25 +202,25 @@ Values are means over 3 seeds; differences are means of the per-seed paired diff
 | resnet_tiny | `all-keep` | 3 | 58.27 | −1.43 [−4.89, +2.02] | −1.53 [−5.46, +2.40] | 59.65 | 61.30 | 61.72 | 61.75 | 39 | 11.6 / 12 | 0 | 0 | 6.1e-05 | 5.3 |
 | resnet_tiny | `all-rebuild` | 3 | 58.40 | −1.31 [−3.53, +0.92] | −1.40 [−3.70, +0.90] | 59.83 | 61.33 | 61.78 | 62.00 | 39 | 11.6 / 12 | 0 | 0.7 | 9.2e-05 | 5.4 |
 
-![Sorting ablation](figures/sort_ablation.png)
+![Sorting ablation](../figures/sort_ablation.png)
 
 Observations:
 
-1. **On MobileNetV2, the NetAug result changes a lot from seed to seed; in these 3 seeds, sorting reduced the loss.** Without sorting, the seeds give 36.50%, 28.06% and 13.46%. The baseline with the same seeds gives 41.61%, 41.81% and 41.08% (seed 0 in `runs/diag/mbv2_default_init/`, seeds 1 and 2 in `runs/sort_ablation_baseline.jsonl`). `all` is above `none` in every seed (+3.41, +5.06 and +12.87 percentage points), but the confidence interval includes 0, so the result is inconclusive. Against the baseline, `none` is −15.49 [−43.70, +12.72] and `all` is −8.38 [−24.60, +7.84], negative in all 3 seeds; even the exported ×3 model (3.72 million parameters) reaches at most 34.21% as a 3-seed mean of any setting.
-2. **On MobileNetV2, the sort scope of the official implementation (`inner`) is worse than `all`**: −2.34 [−4.43, −0.25], negative in all 3 seeds (−1.96, −3.30 and −1.75). This is one of 13 comparisons against `all`, with no correction for multiple comparisons. `closed` against `all` is +0.06 [−5.20, +5.32]: inconclusive.
-3. **On TinyResNet, sorting gives no real gain**: `all` against `none` is −0.09 [−0.60, +0.42], and `inner` against `none` is −0.15 [−0.55, +0.24]. Both upper bounds are below +0.5. The other settings are inconclusive against `none`.
-4. **For how the importance is combined and what happens to the optimizer state, only `all-mean` (MobileNetV2) gives a decision.** It chooses almost the same permutation as `all` (0.1 groups different per sort on average); the difference is −0.02 [−0.08, +0.03]: no real difference. All other settings are inconclusive (confidence intervals 2.9 to 8.9 percentage points wide). On TinyResNet, `all-mean`, `all-keep` and `all-rebuild` are below `all` in all 3 seeds, and the exported widths of `all-keep` and `all-rebuild` are also 1.0 to 1.4 percentage points lower.
-5. **Sorting keeps the function the same.** The largest change of the max-width output, relative to the largest logit, is at most 6.7e-7 for TinyResNet and at most 7.3e-4 for MobileNetV2 (7.9e-3 against a logit of 10.8). Because the MobileNetV2 value is larger, it was checked again in float64 (`runs/diag/sort_fp64/`): `all-single` with seed 2 was rerun with the same settings up to the epoch-7 sort (the sort with 7.9e-3; the largest logit before the sort is the same as in the original run, so the model is the same). In float64, the output difference before and after this sort is 2.6e-13, and the first 7 sorts are all within 5.6e-12. So this is float32 rounding error amplified by the network, not a change of the function. The numbers of channels moved into the base are very different: the 39 sorts of a TinyResNet run move 0 to 2 channels in total (as in Sections 3.2 and 4.5), and those of a MobileNetV2 run move 931 to 4,500. This may be why only the MobileNetV2 result changes clearly with sorting (not proven).
+1. **On MobileNetV2, NetAug varies widely across seeds, and sorting reduced the loss in all 3 seeds.** Without sorting, seeds give 36.50%, 28.06%, and 13.46%. Same-seed baselines give 41.61%, 41.81%, and 41.08% (seed 0 in `runs/diag/mbv2_default_init/`, seeds 1 and 2 in `runs/sort_ablation_baseline.jsonl`). `all` beats `none` in every seed (+3.41, +5.06, +12.87 points), yet the CI includes 0. Against baseline, `none` is −15.49 [−43.70, +12.72] and `all` is −8.38 [−24.60, +7.84]. Even exported ×3 (3.72M parameters) reaches at most 34.21% as a 3-seed mean.
+2. **On MobileNetV2, official scope (`inner`) trails `all`** by −2.34 [−4.43, −0.25], negative across all 3 seeds. This is 1 of 13 comparisons against `all` without multiple-comparison adjustment. `closed` versus `all` is +0.06 [−5.20, +5.32]: inconclusive.
+3. **On TinyResNet, sorting gives no real gain.** `all` versus `none` is −0.09 [−0.60, +0.42], and `inner` versus `none` is −0.15 [−0.55, +0.24]. Both upper bounds sit below +0.5. Other settings stay inconclusive against `none`.
+4. **For importance aggregation and optimizer state, only `all-mean` (MobileNetV2) gives a clear decision.** It picks nearly the same order as `all` (0.1 groups different per sort) with difference −0.02 [−0.08, +0.03]. Other settings stay inconclusive with CI widths of 2.9 to 8.9 points. On TinyResNet, `all-mean`, `all-keep`, and `all-rebuild` trail `all` in all 3 seeds. Exported widths of `all-keep` and `all-rebuild` also drop by 1.0 to 1.4 points.
+5. **Sorting keeps the function unchanged.** Relative to the largest logit, max-width output change stays within 6.7e-7 on TinyResNet and 7.3e-4 on MobileNetV2 (7.9e-3 vs 10.8). We rechecked the MobileNetV2 case in float64 (`runs/diag/sort_fp64/`) by rerunning `all-single` seed 2 up to epoch 7. The pre-sort max logit matched the original run, confirming the same weights. In float64, output difference drops to 2.6e-13, with the first 7 sorts all within 5.6e-12. Thus float32 rounding error causes the 7.9e-3 difference, not a function change. Channels moved into base differ sharply: 0 to 2 on TinyResNet versus 931 to 4,500 on MobileNetV2 across 39 sorts. That may explain why sorting shifts only MobileNetV2 clearly (unproven).
 
 ### 4.8 Possible causes (not proven)
 
-The gains of the paper come from MobileNet-class models on ImageNet, where augmentation widens the expand channels of the inverted blocks, trained for 150 epochs with 5 epochs of warmup. The architecture, the dataset and the training length of these experiments are all different.
+The paper's gains come from MobileNet-class models on ImageNet trained for 150 epochs with 5 warmup epochs. There, augmentation widens inverted-block expand channels. Our architecture, dataset, and training length all differ.
 
 ## 5. Limitations
 
-- CIFAR-10 has only 3 seeds per setting; CIFAR-100 has 8 seeds per setting; Section 4.6 (MobileNetV2) has only 1 seed, and the sorting ablation has only 3 seeds. In the 8-seed TinyResNet experiments, differences smaller than about 0.5 percentage points cannot be told apart from seed noise; the 3-seed sorting ablation is much less certain (confidence interval half-widths up to 3.9 percentage points on TinyResNet and 16.7 on MobileNetV2).
-- Only 40 epochs (80 for a control), 32×32 images and two architectures were used. ImageNet was not tested.
-- During some runs the GPU was also running other programs, and the second batch ran in fp16 on a Colab Tesla T4, so the run times are only approximate.
+- Sample sizes remain small: 3 seeds on CIFAR-10, 8 seeds on CIFAR-100, 1 seed in Section 4.6, and 3 seeds in sorting ablation. With 8 seeds on TinyResNet, effects below 0.5 points merge into seed noise. The 3-seed sorting ablation has CI half-widths up to 3.9 points on TinyResNet and 16.7 on MobileNetV2.
+- We ran only 40 epochs (80 for one control), 32×32 images, and two architectures, with no ImageNet runs.
+- Other GPU workloads overlapped some runs, and the second batch ran in fp16 on Colab Tesla T4. Treat run times as approximate.
 
 ## 6. Reproduction
 
@@ -240,7 +240,7 @@ uv run python examples/sort_ablation.py --amp bf16     # Section 4.7 (45 runs, r
 uv run python examples/sort_report.py runs/sort_ablation.jsonl --lang en --plot docs/figures
 ```
 
-- The stages of `run_diagnosis.sh`: `main` (8 seeds), `dose` (base width 0.5, 1.0), `controls`, `alone`, `ablations`, `sanity`, `recipe`. Finished runs are skipped.
+- The stages of `run_diagnosis.sh`: `main` (8 seeds), `dose` (base width 0.5, 1.0), `controls`, `alone`, `ablations`, `sanity`, `recipe`. The script skips finished runs.
 - Main options of `cifar_netaug.py`: `--width` (base width multiplier), `--depth`, `--init {base,max}`, `--stop-aug`, `--sort-every`, `--granularity {group,global}`, `--grad-log-every N`, `--amp {bf16,fp16,off}`, `--warmup N`.
 - `sort_report.py` prints the results table of Section 4.7 to standard output (`--lang zh` gives the Chinese header row); `--plot` writes `sort_ablation.png`.
 - `examples/run_cifar100_regime.sh` is an earlier CIFAR-100 control script. This document does not use its results.

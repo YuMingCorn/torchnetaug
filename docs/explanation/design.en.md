@@ -2,15 +2,15 @@
 
 [繁體中文](design.md) | **English**
 
-For usage, see the [README](../README.en.md). For experiments, see [experiments.en.md](experiments.en.md). For terms, see [glossary.md](glossary.md). `tests/test_docs.py` runs the Python examples in this document.
+For usage, see the [README](../../README.en.md) and [usage.en.md](../howto/usage.en.md). For experiments, see [experiments.en.md](experiments.en.md). For terms, see [glossary.md](../reference/glossary.md). `tests/test_docs.py` runs the Python examples in this document.
 
 ## Key points
 
 1. **Channel groups are the core**: `analyze()` uses `torch.fx` to find the channels that must have the same width and order. Width switching, sorting and export all work per group (Section 2).
-2. **Dynamic layers store weights at max width**: the weights of the base model are at the front, so the output in base mode equals the original model (Section 3).
+2. **Dynamic layers store weights at max width**: base weights sit at the front, so base mode matches the original model (Section 3).
 3. **One permutation per group**: sorting does not change the function of the max-width network (Section 5, with proof).
-4. **Export returns the original class**: any width can be exported as a plain PyTorch model (Section 6).
-5. **Correctness has a test chain**: 609 tests compare each link with plain PyTorch models (Section 9).
+4. **Export returns the original class**: you can export any width as a plain PyTorch model (Section 6).
+5. **Correctness has a test chain**: 611 correctness and doc tests compare each link with plain PyTorch models (Section 9).
 
 ## 1. Overview
 
@@ -40,7 +40,7 @@ A **channel group** is a set of channels that must have the same width and the s
 - The two sides of a residual addition `x + f(x)`. So the outputs of all blocks in one ResNet stage are one group.
 - The input and output of BN and of a depthwise conv.
 
-Each group has a size (the base width), a fixed flag, and width choices `round(size × m)` with `m` from `width_mults`. A fixed group is not widened and not sorted. Model inputs, model outputs, and places that cannot be analyzed safely are fixed.
+Each group has a size (the base width), a fixed flag, and width choices `round(size × m)` with `m` from `width_mults`. A fixed group does not widen or sort. Model inputs, model outputs, and places that analysis cannot handle safely stay fixed.
 
 Each dynamic layer has a `LayerRole`:
 
@@ -126,7 +126,7 @@ Common reasons for a fixed group:
 | Changed channel mapping | Grouped convolution with `1 < groups < C`, channel shuffle, `transpose`, `chunk`, channel slicing |
 | Structure conflict | A module called more than once; residual sides with different segment structures |
 
-`graph.summary()` lists why each group is fixed:
+`graph.summary()` lists why each group stays fixed:
 
 ```python
 class WithGroupNorm(nn.Module):
@@ -154,7 +154,7 @@ If tracing fails (for example, an `if` that depends on the data), `analyze()` ra
 
 `NetAugModel` copies the original model and replaces the layers in `ChannelGraph.layers` with dynamic layers:
 
-- The weights are allocated at max width. The original weights are copied to the base positions.
+- Dynamic layers allocate weights at max width and copy the original weights to the base positions.
 - The other positions use the PyTorch default initialization (BN weight 1, bias 0).
 - So in base mode the output **equals** the original model.
 
@@ -252,42 +252,42 @@ Sorting **does** change the output of the base model, so run it periodically dur
 
 **Notation.** Each tensor `t` has a segment list `spec(t) = (g1, …, gk)`, and segment i has offset `off_i`. Group `g` has max width `n_g` and active width `k_g ≤ n_g`.
 
-**Definition of importance.** Reader `L` has weight `W_L` (dim 0 is the output channels, dim 1 is the input channels) and input segment list `(g_1, …, g_m)`, where segment `i` has offset `off_i`. The reader set `R_g` of group `g` is the dense layers that read `g`. If some of them are outside the extra blocks, `R_g` contains only those. So only a group whose readers are all in the extra blocks (a group that lives in the extra blocks) is ranked by the layers of the extra blocks.
+**Definition of importance.** Reader `L` has weight `W_L` (dim 0 is output channels, dim 1 is input channels) and input segments `(g_1, …, g_m)` with offset `off_i`. The reader set `R_g` of group `g` contains the dense layers that read `g`. If some readers sit outside the extra blocks, `R_g` keeps only those. Thus, extra-block layers rank a group only when every reader of that group lives inside the extra blocks.
 
 `imp_g[c] = Σ_{L ∈ R_g} Σ_{i: g_i = g} Σ_{o, other dims} abs(W_L[o, off_i + c, …])`, with `c ∈ [0, n_g)`, where `o` runs over all output channels of `W_L` (max width).
 
-If `R_g` is empty, dim 0 of the dense producers' `W_L` is used instead (summed over all input columns), and the producers are chosen with the same extra-block rule.
+If `R_g` is empty, the fallback uses dim 0 of the dense producers' `W_L` (summed over all input columns). It selects producers with the same extra-block rule.
 
-**Ordered.** Group `g` is **ordered** if, for every `k` from 1 to the number of channels of the group (so also every width choice in `choices[g]`), the first `k` channels are the `k` channels with the highest importance: `min(imp_g[:k]) ≥ max(imp_g[k:])`. This is equivalent to `imp_g` being non-increasing. In floating point the comparison uses a relative tolerance (1e-9 in float64), because a permutation changes the summation order.
+**Ordered.** Group `g` stays **ordered** when, for every `k` from 1 to its width, the first `k` channels hold the highest importance: `min(imp_g[:k]) ≥ max(imp_g[k:])`. This also covers every choice in `choices[g]` and means `imp_g` never increases. In floating point the comparison uses a relative tolerance (1e-9 in float64), because a permutation changes the summation order.
 
-**Lemma S (channel independence).** If output channel `c` of `f` depends only on input channel `c`, then `f(x[:, I]) = f(x)[:, I]` for any index sequence `I` (a permutation or a subset). Every element-wise, pooling, upsampling, reshape and reduce operation on the whitelist must satisfy S. `tests/test_whitelist_lemmas.py` generates cases from the whitelist and checks both permutations and subsets. It also checks the weight lemma of the dynamic layers, `layer(x[:, P_in]; W[P_out][:, P_in]) = layer(x; W)[:, P_out]`. The test fails when an operation is added to the whitelist without a case.
+**Lemma S (channel independence).** If output channel `c` of `f` depends only on input channel `c`, then `f(x[:, I]) = f(x)[:, I]` for any index sequence `I` (a permutation or a subset). Every element-wise, pooling, upsampling, reshape and reduce operation on the whitelist must satisfy S. `tests/test_whitelist_lemmas.py` generates cases from the whitelist and checks both permutations and subsets. It also checks the weight lemma of the dynamic layers, `layer(x[:, P_in]; W[P_out][:, P_in]) = layer(x; W)[:, P_out]`. The test fails when someone adds an operation to the whitelist without a case.
 
-**Theorem 1 (every width is a plain network).** Fix `k_g`. Keep only the channels `S(spec) = ∪_i (off_i + [0, k_gi))` of each tensor and the matching weight rows and columns. The result is a plain small network `N_k`. The dynamic model at width `k` outputs the same as `N_k`. Proof by induction in topological order: a dense layer outputs its first `k_g` channels, and the weight columns it reads match the input segments one to one; member layers and whitelist operations follow from Lemma S; the two sides of an add or multiply were merged into one group by union-find; `cat(dim=1)` is exactly the segments in order; other operations have fixed groups. ∎ `export(sizes)` builds `N_k`.
+**Theorem 1 (every width is a plain network).** Fix `k_g`. Keep only the channels `S(spec) = ∪_i (off_i + [0, k_gi))` of each tensor and the matching weight rows and columns. The result is a plain small network `N_k`. The dynamic model at width `k` outputs the same as `N_k`. Proof by induction in topological order: a dense layer outputs its first `k_g` channels, matching the input segments one to one. Member layers and whitelist operations follow from Lemma S. Union-find merges both sides of an add or multiply into one group. `cat(dim=1)` keeps the segments in order, and other operations have fixed groups. ∎ `export(sizes)` builds `N_k`.
 
 **Corollary.** With `k = base`, `N_base` is the original network.
 
-**Theorem 2 (sorting does not change the function of the max-width network).** Choose a permutation `P_g` for each free group and the identity for fixed groups. After all tensors are permuted as in the table above, each tensor `t` of the max-width network becomes `t[:, Π(spec(t))]`, where `Π` is the block permutation of the segments' `P_gi`. The model output belongs to a fixed group, so it does not change. Proof by induction in topological order: for a dense layer, `W' = W[P_out][:, Π_in]` gives `y'[o] = y[P_out(o)]`; BN and depthwise conv move their parameters per channel (batch statistics in training mode are also per channel); both sides of an add are one group; the `Π` of `cat` is the block composition; other operations have fixed groups. ∎
+**Theorem 2 (sorting keeps the max-width function).** Choose a permutation `P_g` for each free group and the identity for fixed groups. Permuting all tensors as above turns each max-width tensor `t` into `t[:, Π(spec(t))]`, where `Π` is the block permutation of the segments' `P_gi`. The model output belongs to a fixed group, so it does not change. Proof by induction in topological order: for a dense layer, `W' = W[P_out][:, Π_in]` gives `y'[o] = y[P_out(o)]`. BN and depthwise conv move parameters per channel, and training batch statistics also act per channel. Both sides of an add share one group, `cat` uses block composition for `Π`, and other operations keep fixed groups. ∎
 
-**Lemma I (how importance behaves under permutations).** Choose a permutation `P_h` for each free group `h` (the identity for a group that is not sorted), apply them to all tensors as in the table above, and call the new importance `imp'`. Then for every group `g`: `imp'_g[c] = imp_g[P_g(c)]`. That is, (a) the permutations of the other groups do not change `imp_g`; (b) the group's own permutation only reorders `imp_g`.
+**Lemma I (importance under permutations).** Choose a permutation `P_h` for each free group `h` (identity for unsorted groups), apply them as above, and call the new importance `imp'`. Then for every group `g`: `imp'_g[c] = imp_g[P_g(c)]`. That is, (a) the permutations of the other groups do not change `imp_g`; (b) the group's own permutation only reorders `imp_g`.
 
 **Proof.** `R_g` depends only on the names and roles of the layers, not on the permutations, so it is the same set before and after. Fix a reader `L ∈ R_g` and a segment with `g_i = g`. After the permutation, `W'_L[o, off_i + c] = W_L[P_out(o), off_i + P_g(c)]`, where `P_out` is the permutation of the output group of `L` (the identity for a fixed group).
 
-- In the sum over `o`, `P_out` is a bijection on all output channels, so the sum does not change. This step does not need the output group to differ from `g`: **it also holds when the output group is `g`** (for example the conv in `x + conv(x)`), because `P_g` acting on dim 0 is still a bijection.
+- In the sum over `o`, `P_out` is a bijection on all output channels, so the sum does not change. This step holds even when the output group equals `g` (such as `x + conv(x)`), because `P_g` on dim 0 stays a bijection.
 - The permutation of another segment `j` (`g_j ≠ g`) moves elements only inside its own column range `[off_j, off_j + n_{g_j})`. It does not touch the columns of segment `i`.
-- **When `cat` repeats the same group** (`g_i = g_j = g`, `i ≠ j`), both segments are permuted by the same `P_g`, so their sum is still `imp_g[P_g(c)]`.
+- **When `cat` repeats the same group** (`g_i = g_j = g`, `i ≠ j`), the same `P_g` permutes both segments, so their sum stays `imp_g[P_g(c)]`.
 - Member layers do not enter `imp_g`, so they do not affect the result.
-- The fallback (dim 0 of the dense producers) works the same way: in the sum over the input columns, the permutation of the input group is a bijection on the columns. ∎
+- The fallback (dim 0 of dense producers) works the same way: permuting the input group acts as a bijection on the summed columns. ∎
 
-**Corollary (one pass gives order, and it is a fixed point).** `sort_channels` first computes the importance of all groups, then applies all permutations `P_g = argsort(imp_g, decreasing, stable)` at once. By Lemma I, after sorting `imp'_g = imp_g ∘ P_g` is non-increasing, so every sorted group is ordered. A second sort gives the identity for every group (a stable sort keeps the order of equal elements), so the model does not change. In floating point, channels with nearly equal importance can swap, but by Theorem 2 the function of the max-width network still does not change. A group outside `scope` gets the identity, and the conclusion still holds. Test: `tests/test_sorting.py` permutes the other groups on 60 random architectures; the relative change of the importance is ≤ 1e-9.
+**Corollary (one pass gives order, and it is a fixed point).** `sort_channels` first computes the importance of all groups, then applies all permutations `P_g = argsort(imp_g, decreasing, stable)` at once. By Lemma I, `imp'_g = imp_g ∘ P_g` never increases after sorting, so every sorted group stays ordered. A second sort gives the identity for every group (a stable sort keeps the order of equal elements), so the model does not change. In floating point, channels with nearly equal importance can swap, but by Theorem 2 the function of the max-width network still does not change. A group outside `scope` gets the identity, and the conclusion still holds. Test: `tests/test_sorting.py` permutes the other groups on 60 random architectures; the relative change of the importance is ≤ 1e-9.
 
-**Theorem 3 (optimizer state and `.grad`).** The updates of SGD (with momentum, nesterov and weight decay), Adam and AdamW act on each parameter element independently. If the loss of every step is computed at max width, then by Theorem 2 the gradient of the loss with respect to the parameters is equivariant under the permutation, so "sort, then take k steps" equals "take k steps, then sort", for both the parameters and the optimizer state. Steps of the base model and of augmented widths are not covered: sorting changes the output at smaller widths, so the later gradients differ anyway. What Theorem 3 shows is that permuting the optimizer state keeps each state element with its parameter element. `tests/test_sorting.py` checks this for k ∈ {1, 5, 20}; the relative deviation is < 1e-12.
+**Theorem 3 (optimizer state and `.grad`).** The updates of SGD (with momentum, nesterov and weight decay), Adam and AdamW act on each parameter element independently. Suppose every step computes its loss at max width. By Theorem 2, the parameter gradient stays equivariant under the permutation. Thus "sort, then take k steps" equals "take k steps, then sort" for both parameters and optimizer state. This does not cover base or smaller augmented widths, because sorting changes outputs at smaller widths and alters later gradients. Theorem 3 shows that permuting the optimizer state keeps each state element with its parameter element. `tests/test_sorting.py` checks this for k ∈ {1, 5, 20}; the relative deviation is < 1e-12.
 
 - `apply_permutations` also permutes the `.grad` of the parameters (when not None), so sorting between `backward()` and `step()` is also correct.
-- If the state is not permuted, the momentum and the parameter channels do not match. In a **toy experiment**, the parameters after sorting and further training deviate by 21–31% (relative); rebuilding the optimizer (dropping the momentum) deviates by 31–58%; permuting the state deviates by about 1e-15.
-- The official implementation does not read or write the optimizer state when it sorts: the optimizer is built once before training ([`train.py` L198–L203](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/train.py#L198-L203)), and sorting runs every epoch ([`train.py` L260–L263](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/train.py#L260-L263)). The NetAug implementation in tinyml has no code that reads or writes `optimizer.state`.
+- Without state permutation, momentum and parameter channels mismatch. In a **toy experiment**, training after sorting deviates by 21–31% without state permutation, 31–58% when rebuilding the optimizer, and 1e-15 when permuting state.
+- The official implementation ignores optimizer state during sorting. It builds the optimizer once before training ([`train.py` L198–L203](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/train.py#L198-L203)) and sorts every epoch ([`train.py` L260–L263](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/train.py#L260-L263)). The NetAug implementation in tinyml has no code that reads or writes `optimizer.state`.
 - OFA sorts at the start of each phase, before the first optimizer step ([`progressive_shrinking.py` L353–L354](https://github.com/mit-han-lab/once-for-all/blob/f03b2673db313b9167e2a1c2b7a5cad540cc1313/ofa/imagenet_classification/elastic_nn/training/progressive_shrinking.py#L353-L354)), so it does not have this problem.
 
-**Numerical tolerance.** The outputs after sorting are compared by relative error. In train mode, BN uses the batch statistics of only 2 images, which amplifies float64 rounding errors. So the train-mode tolerance is relaxed to 1e-8 (`test_sort_one_kind`) and 1e-7 (`test_sort_keeps_max_function`); the eval-mode tolerance stays at 1e-10 and 1e-8.
+**Numerical tolerance.** Tests compare outputs after sorting by relative error. In train mode, BN uses the batch statistics of only 2 images, which amplifies float64 rounding errors. Thus we relax train-mode tolerance to 1e-8 (`test_sort_one_kind`) and 1e-7 (`test_sort_keeps_max_function`), while eval-mode tolerance stays at 1e-10 and 1e-8.
 
 **Not covered.**
 
@@ -353,7 +353,7 @@ The last rule has two effects. `InvertedResidual` contains an SE, and the SE has
 | `"closed"` | `inner` and `closed` groups |
 | A collection of group indices | The given free groups; a fixed group raises `ValueError` |
 
-`blocks=` is passed to `group_kinds()` for `"inner"` and `"closed"`.
+`sort_channels` passes `blocks=` to `group_kinds()` for `"inner"` and `"closed"`.
 
 ```python
 from collections import Counter
@@ -369,7 +369,7 @@ assert set(perms) == {g for g, info in kinds.items() if info.kind == "inner"}
 
 ### 5.3 The official sort scope and why
 
-The official implementation augments 6 kinds of width: the two stem outputs, the stage outputs, the expand channels, the final conv of the head, and the SE hidden channels, which change with the expand channels. It sorts only 2 of them, and both are `inner`:
+The official implementation augments 6 width kinds: the two stem outputs, stage outputs, expand channels, final head conv, and SE hidden channels. It sorts only 2 of them, and both are `inner`:
 
 | Width | Sorted by the official implementation? | Link |
 |---|---|---|
@@ -378,13 +378,13 @@ The official implementation augments 6 kinds of width: the two stem outputs, the
 | Stem, stage trunk, final conv of the head | Augmented but not sorted: `all_blocks` holds only the blocks of each stage and the inverted block of the head, and `sort_channels` is called only on these blocks | [`mbv2.py` L141–L148](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/models/netaug/mbv2.py#L141-L148), [`mbv2.py` L275–L277](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/models/netaug/mbv2.py#L275-L277); the width lists are in [`mbv2.py` L28–L139](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/models/netaug/mbv2.py#L28-L139) |
 | Other block types | `raise NotImplementedError` | [`utils.py` L186–L187](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/models/netaug/utils.py#L186-L187) |
 
-**Reason (inference).** The sorting code has the same structure as `re_organize_middle_weights` in OFA ([`dynamic_layers.py` L347–L413](https://github.com/mit-han-lab/once-for-all/blob/f03b2673db313b9167e2a1c2b7a5cad540cc1313/ofa/imagenet_classification/elastic_nn/modules/dynamic_layers.py#L347-L413)). In OFA-MBv3, the expand channels are the only variable width inside a block. NetAug added augmentation of the output widths, but the sorting was not extended with it. This is inferred from the code structure; the official implementation does not explain it.
+**Reason (inference).** The sorting code has the same structure as `re_organize_middle_weights` in OFA ([`dynamic_layers.py` L347–L413](https://github.com/mit-han-lab/once-for-all/blob/f03b2673db313b9167e2a1c2b7a5cad540cc1313/ofa/imagenet_classification/elastic_nn/modules/dynamic_layers.py#L347-L413)). In OFA-MBv3, the expand channels are the only variable width inside a block. NetAug added augmentation of the output widths, but the sorting was not extended with it. We infer this from the code structure; the official implementation does not explain it.
 
 This package sorts every free group by default (`scope="all"`). `scope="inner"` matches the scope of the official implementation and OFA.
 
-**Difference in importance.** The official implementation looks at only one reader, the point conv of the block ([`utils.py` L174–L177](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/models/netaug/utils.py#L174-L177)). This package adds the raw L1 of all dense readers, so a reader with a large kernel has more weight: in a **toy network**, one 3×3 reader makes up 50% of the sum. When an `inner` group has only one dense reader, the two are equal element by element (a test checks MBv2). In a block with SE, the expand group has two dense readers (the point conv and the first conv of the SE), so the result differs from the official one.
+**Difference in importance.** The official implementation reads only one reader, the block point conv ([`utils.py` L174–L177](https://github.com/mit-han-lab/tinyml/blob/0e58f314dfe12967d6165f45238b1ea77b0f7a14/netaug/models/netaug/utils.py#L174-L177)). This package sums raw L1 across all dense readers, so larger kernels carry more weight. In a **toy network**, one 3×3 reader makes up 50% of the sum. When an `inner` group has only one dense reader, the two match element by element (a test checks MBv2). In an SE block, the expand group has two dense readers (point conv and first SE conv), so results differ.
 
-For an item-by-item comparison with line links, see [official_diff.en.md](official_diff.en.md).
+For an item-by-item comparison with line links, see [official_diff.en.md](../reference/official_diff.en.md).
 
 ## 6. Export
 
@@ -412,7 +412,7 @@ aug.set_base()
 
 ## 7. Depth augmentation
 
-The paper and the official implementation augment only width. This package follows the elastic depth of Once-for-All (Cai et al., ICLR 2020): the base model is the original network, and an augmented network runs `0..k` extra blocks after chosen blocks.
+The paper and the official implementation augment only width. This package follows the elastic depth of Once-for-All (Cai et al., ICLR 2020). The base model stays the original network, and an augmented network runs `0..k` extra blocks after chosen blocks.
 
 `NetAugModel(..., depth={path: k})` replaces each chosen block with a `DepthStack` before tracing:
 
@@ -426,8 +426,8 @@ flowchart LR
     E2 -- "active = 2" --> Y
 ```
 
-- Before building, the block is run once to check that it is called once and that its output shape equals its input shape.
-- Each extra block is a copy with re-initialized weights. If setting its last BN to zero makes the copy an identity function (a residual block), the zeros are kept, also for channels added by widening. Otherwise the normal initialization is used. If the example output is close to 0, a positive probe input decides.
+- Before building, the code runs the block once to verify one call and matching input and output shapes.
+- Each extra block copies the block with re-initialized weights. If zeroing its last BN makes an identity residual block, the code keeps those zeros, including widened channels. Otherwise it uses normal initialization. If the example output is close to 0, a positive probe input decides.
 - During tracing `active` is at its max, so the analysis sees all extra blocks. A copy of the original model is kept for `export()`.
 
 **Why `tie_channels`.** During tracing, the layer after the block reads the output of the last extra block; in base mode it reads the block itself. A non-residual block has no addition to merge the two into one group, so sorting changes the network function without an error. `tie_channels(x, ref)` returns `x` at run time, but `torch.fx.wrap` leaves a node in the trace, and the analysis merges the two groups there.
@@ -501,7 +501,7 @@ NetAug (α = 1): 2·g_base + Vᵀ · (V_i·W_i·x) · xᵀ
 
 ## 9. Correctness verification
 
-"Correct" means that the package computes what the paper defines. Each link is compared with **plain models built directly in PyTorch, without this package**:
+"Correct" means that the package computes what the paper defines. Tests compare each link with **plain models built directly in PyTorch, without this package**:
 
 ```mermaid
 flowchart TD
@@ -517,7 +517,7 @@ flowchart TD
     T --> E --> Z["deployed model = trained base model"]
 ```
 
-`uv run pytest` runs 609 tests. They compare in float64 with tight tolerances. They randomize all parameters and BN statistics first, so default values cannot hide errors.
+`uv run pytest` runs 618 tests: 611 correctness and documentation tests plus 7 standards-checker tests. The correctness tests compare in float64 with tight tolerances. They randomize all parameters and BN statistics first, so default values cannot hide errors.
 
 | Test file | Count | What it checks |
 |---|---|---|
@@ -530,15 +530,16 @@ flowchart TD
 | `test_onnx.py` | 12 | Exported models converted to ONNX with dynamo and TorchScript; onnxruntime outputs match (difference < 2e-8) |
 | `test_group_kinds.py` | 31 | Group kind counts of 4 torchvision models; block detection and `blocks=`; keys and errors of `scope`; sorting one kind keeps the function of the max-width network |
 | `test_dynamic_usage.py` | 8 | Manual use of dynamic layers; rejection of models that contain dynamic layers |
-| `test_docs.py` | 6 | The documentation examples run |
+| `test_docs.py` | 8 | The documentation examples run |
+| `test_standards.py` | 7 | Comment, naming, and ASD-STE100 standards checker script |
 
-Mutation tests show that these tests are effective. The matching tests fail for each of these errors: `netaug_step` ignores `alpha`, uses a different augmented network, permutes only the producer outputs, or sorts in increasing or random order. Order after sorting is checked with a relative tolerance (1e-9 in float64, 1e-5 in float32), because the permutations of other groups change the summation order.
+Mutation tests show that these tests are effective. Matching tests fail when `netaug_step` ignores `alpha`, uses a different augmented network, permutes only producer outputs, or sorts incorrectly. Tests check post-sort order with a relative tolerance (1e-9 in float64, 1e-5 in float32) because other permutations change summation order.
 
 This chain shows that the code computes the paper's definition. It does **not** show that NetAug improves accuracy. That is an experimental question.
 
 ## 10. Differences from the official implementation
 
-The table below is a summary. For the 20-item comparison, the nature of each difference and line links, see [official_diff.en.md](official_diff.en.md).
+The table below is a summary. For the 20-item comparison, the nature of each difference and line links, see [official_diff.en.md](../reference/official_diff.en.md).
 
 | Item | Official implementation | `torchnetaug` |
 |---|---|---|

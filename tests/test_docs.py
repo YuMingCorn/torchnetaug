@@ -15,10 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = [
     "README.md",
     "README.en.md",
-    "docs/design.md",
-    "docs/design.en.md",
-    "docs/official_diff.md",
-    "docs/official_diff.en.md",
+    "docs/howto/usage.md",
+    "docs/howto/usage.en.md",
+    "docs/explanation/design.md",
+    "docs/explanation/design.en.md",
+    "docs/reference/official_diff.md",
+    "docs/reference/official_diff.en.md",
 ]
 BLOCK = re.compile(r"^```python\n(.*?)^```", re.DOTALL | re.MULTILINE)
 
@@ -33,13 +35,13 @@ def test_doc_examples_run(doc):
     runnable = [b for b in code if not b.lstrip().startswith("# doc: skip")]
     assert runnable, f"{doc} has no runnable python examples"
     previous = torch.get_default_dtype()
-    torch.set_default_dtype(torch.float32)  # docs show normal float32 usage
+    torch.set_default_dtype(torch.float32)
     try:
         namespace = {"__name__": "__doc_example__"}
         for i, src in enumerate(runnable):
             try:
                 exec(compile(src, f"{doc}[block {i}]", "exec"), namespace)  # noqa: S102
-            except Exception as e:
-                raise AssertionError(f"{doc} block {i} failed:\n{src}\n{type(e).__name__}: {e}") from e
+            except Exception as err:
+                raise AssertionError(f"{doc} block {i} failed:\n{src}\n{type(err).__name__}: {err}") from err
     finally:
         torch.set_default_dtype(previous)
