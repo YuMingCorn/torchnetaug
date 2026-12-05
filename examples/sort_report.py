@@ -86,43 +86,44 @@ NAMES = {flags_of(args): name for name, args in SETTINGS.items()}
 ORDER = list(SETTINGS)
 
 
-def setting_of(r: dict) -> str | None:
-    """The sort_ablation.py setting name of a record, or None for a record outside the ablation."""
-    if r.get("method") != "netaug" or r.get("sort_every", 0) not in (0, 1):
+def setting_of(record: dict) -> str | None:
+    """Return the sort_ablation.py setting name of a record, or None outside the ablation."""
+    if record.get("method") != "netaug" or record.get("sort_every", 0) not in (0, 1):
         return None
-    if not r.get("sort_every"):
+    if not record.get("sort_every"):
         return NONE
-    key = (True, r.get("sort_scope", "all"), r.get("sort_agg", "sum"), r.get("sort_opt", "permute"))
+    key = (True, record.get("sort_scope", "all"), record.get("sort_agg", "sum"), record.get("sort_opt", "permute"))
     return NAMES.get(key)
 
 
 def load(paths) -> dict:
-    """Records grouped by (dataset, model, epochs) and then setting; one record per seed."""
+    """Group records by (dataset, model, epochs) and then setting; keep one record per seed."""
     groups: dict = defaultdict(lambda: defaultdict(list))
     for path in paths:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
                 if not line.strip():
                     continue
-                r = json.loads(line)
-                setting = setting_of(r)
+                record = json.loads(line)
+                setting = setting_of(record)
                 if setting is None:
                     print(f"skipped a record outside the ablation ({path})", file=sys.stderr)
                     continue
-                rows = groups[(r["dataset"], r["model"], r["epochs"])][setting]
-                if any(x["seed"] == r["seed"] for x in rows):
+                rows = groups[(record["dataset"], record["model"], record["epochs"])][setting]
+                if any(existing["seed"] == record["seed"] for existing in rows):
                     print(
-                        f"skipped a second run of seed {r['seed']} for {r['model']} {setting} ({path})", file=sys.stderr
+                        f"skipped a second run of seed {record['seed']} for {record['model']} {setting} ({path})",
+                        file=sys.stderr,
                     )
                     continue
-                rows.append(r)
+                rows.append(record)
     return groups
 
 
-def paired_diff(rs: list[dict], refs: list[dict]) -> tuple[float, float] | None:
-    """Mean and 95% half-width of the per-seed test accuracy difference (points), or None."""
-    ref = {r["seed"]: r["test_acc"] for r in refs}
-    diffs = [r["test_acc"] - ref[r["seed"]] for r in rs if r["seed"] in ref]
+def paired_diff(records: list[dict], refs: list[dict]) -> tuple[float, float] | None:
+    """Return mean and 95% half-width of the per-seed test accuracy difference (points), or None."""
+    ref_by_seed = {ref["seed"]: ref["test_acc"] for ref in refs}
+    diffs = [record["test_acc"] - ref_by_seed[record["seed"]] for record in records if record["seed"] in ref_by_seed]
     return mean_ci(diffs) if diffs else None
 
 
@@ -131,142 +132,154 @@ def signed(x: float) -> str:
 
 
 def short(x: float) -> str:
-    """One decimal, without a trailing .0."""
+    """Format one decimal place without a trailing .0."""
     return f"{x:.1f}".removesuffix(".0")
 
 
-def per_sort(rs: list[dict], field: str) -> float | None:
-    values = [e[field] for r in rs for e in r.get("sort_log", []) if field in e]
+def per_sort(records: list[dict], field: str) -> float | None:
+    values = [entry[field] for record in records for entry in record.get("sort_log", []) if field in entry]
     return statistics.mean(values) if values else None
 
 
 def table(groups: dict, lang: str) -> str:
-    h = HEADERS[lang]
+    header = HEADERS[lang]
     facets = sorted(groups)
-    seeds = sorted({r["seed"] for f in facets for rs in groups[f].values() for r in rs})
-    many = any(len(rs) > 1 for f in facets for rs in groups[f].values())
+    seeds = sorted({record["seed"] for facet in facets for records in groups[facet].values() for record in records})
+    many = any(len(records) > 1 for facet in facets for records in groups[facet].values())
     widths = sorted(
         {
-            w
-            for f in facets
-            for rs in groups[f].values()
-            for r in rs
-            for w in r.get("width_acc", {})
-            if is_width(w) and float(w) > 1
+            width_key
+            for facet in facets
+            for records in groups[facet].values()
+            for record in records
+            for width_key in record.get("width_acc", {})
+            if is_width(width_key) and float(width_key) > 1
         },
         key=float,
     )
-    one_facet = len({(ds, ep) for ds, _, ep in facets}) == 1
+    one_facet = len({(dataset, epochs) for dataset, _, epochs in facets}) == 1
 
-    head = [h["model"], h["setting"]] + ([h["n"]] if many else []) + [h["test"], h["vs_ref"], h["vs_none"]]
-    head += [h["export"].format(w=f"{float(w):g}") for w in widths]
-    head += [h["sorts"], h["changed"], h["diff"], h["moved"], h["out"], h["minutes"]]
+    head = [header["model"], header["setting"]] + ([header["n"]] if many else [])
+    head += [header["test"], header["vs_ref"], header["vs_none"]]
+    head += [header["export"].format(w=f"{float(width_key):g}") for width_key in widths]
+    head += [header["sorts"], header["changed"], header["diff"], header["moved"], header["out"], header["minutes"]]
     lines = []
     if one_facet and facets:
-        ds, _, ep = facets[0]
-        lines.append(h["caption"].format(ds=DATASETS.get(ds, ds), ep=ep, seeds=", ".join(map(str, seeds))))
+        dataset, _, epochs = facets[0]
+        lines.append(header["caption"].format(ds=DATASETS.get(dataset, dataset), ep=epochs, seeds=", ".join(map(str, seeds))))
         if many:
-            lines.append(h["mean"].format(n=len(seeds)))
+            lines.append(header["mean"].format(n=len(seeds)))
         lines.append("")
     lines.append("| " + " | ".join(head) + " |")
     lines.append("|" + "---|" * len(head))
     for facet in facets:
-        ds, model, ep = facet
-        name = model if one_facet else f"{model} ({DATASETS.get(ds, ds)}, {ep} ep)"
+        dataset, model, epochs = facet
+        name = model if one_facet else f"{model} ({DATASETS.get(dataset, dataset)}, {epochs} ep)"
         by_setting = groups[facet]
-        for setting in [s for s in ORDER if s in by_setting]:
-            rs = sorted(by_setting[setting], key=lambda r: r["seed"])
-            cells = [name, f"`{setting}`"] + ([str(len(rs))] if many else [])
-            cells.append(f"{statistics.mean(r['test_acc'] for r in rs) * 100:.2f}")
+        for setting in [item for item in ORDER if item in by_setting]:
+            records = sorted(by_setting[setting], key=lambda item: item["seed"])
+            cells = [name, f"`{setting}`"] + ([str(len(records))] if many else [])
+            cells.append(f"{statistics.mean(record['test_acc'] for record in records) * 100:.2f}")
             for ref in (REF, NONE):
-                d = None if setting == ref else paired_diff(rs, by_setting.get(ref, []))
-                if d is None:
+                diff_stats = None if setting == ref else paired_diff(records, by_setting.get(ref, []))
+                if diff_stats is None:
                     cells.append("—")
-                elif many and not math.isnan(d[1]):
-                    cells.append(f"{signed(d[0])} [{signed(d[0] - d[1])}, {signed(d[0] + d[1])}]")
+                elif many and not math.isnan(diff_stats[1]):
+                    cells.append(
+                        f"{signed(diff_stats[0])} [{signed(diff_stats[0] - diff_stats[1])}, {signed(diff_stats[0] + diff_stats[1])}]"
+                    )
                 else:
-                    cells.append(signed(d[0]))
-            for w in widths:
+                    cells.append(signed(diff_stats[0]))
+            for width_key in widths:
                 vals = [
-                    r["width_acc"][w].get("export_test_acc", r["width_acc"][w]["test_acc"])
-                    for r in rs
-                    if w in r.get("width_acc", {})
+                    record["width_acc"][width_key].get("export_test_acc", record["width_acc"][width_key]["test_acc"])
+                    for record in records
+                    if width_key in record.get("width_acc", {})
                 ]
                 cells.append(f"{statistics.mean(vals) * 100:.2f}" if vals else "—")
-            sorts = [len(r.get("sort_log", [])) for r in rs]
+            sorts = [len(record.get("sort_log", [])) for record in records]
             cells.append(f"{statistics.mean(sorts):g}")
-            changed, groups_in, diff = (per_sort(rs, k) for k in ("sorted_groups", "groups", "diff_from_default"))
+            changed, groups_in, diff = (per_sort(records, field) for field in ("sorted_groups", "groups", "diff_from_default"))
             cells.append("—" if changed is None or groups_in is None else f"{short(changed)} / {short(groups_in)}")
             cells.append("—" if diff is None else short(diff))
-            logged = [r for r in rs if r.get("sort_log")]
+            logged = [record for record in records if record.get("sort_log")]
             moved = [
-                sum(e["moved_into_base"] for e in r["sort_log"])
-                for r in logged
-                if all("moved_into_base" in e for e in r["sort_log"])
+                sum(entry["moved_into_base"] for entry in record["sort_log"])
+                for record in logged
+                if all("moved_into_base" in entry for entry in record["sort_log"])
             ]
             cells.append(short(statistics.mean(moved)) if moved else "—")
-            outs = [e["max_abs_diff"] for r in logged for e in r["sort_log"] if "max_abs_diff" in e]
+            outs = [entry["max_abs_diff"] for record in logged for entry in record["sort_log"] if "max_abs_diff" in entry]
             cells.append(f"{max(outs):.1e}" if outs else "—")
-            cells.append(f"{statistics.mean(r['minutes'] for r in rs):.1f}")
+            cells.append(f"{statistics.mean(record['minutes'] for record in records):.1f}")
             lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
 
 def plot(groups: dict, out: Path) -> Path | None:
-    """One panel per model: test accuracy difference against ``all`` for each setting."""
+    """Plot one panel per model showing test accuracy difference against ``all`` for each setting."""
     from plot_results import ALONE, INK2, MUTED, NETAUG, THRESHOLD, panels, save
 
-    facets = [f for f in sorted(groups) if REF in groups[f]]
+    facets = [facet for facet in sorted(groups) if REF in groups[facet]]
     if not facets:
         print(f"no figure: no model has the reference setting {REF!r}", file=sys.stderr)
         return None
-    rows = max(len(groups[f]) for f in facets)
-    fig, axes = panels(len(facets), w=4.6, h=max(2.4, 0.36 * rows + 1.2))
-    one_facet = len({(ds, ep) for ds, _, ep in facets}) == 1
-    for ax, facet in zip(axes, facets):
-        ds, model, ep = facet
+    rows = max(len(groups[facet]) for facet in facets)
+    fig, axes = panels(len(facets), panel_width=4.8, panel_height=max(2.4, 0.36 * rows + 1.2))
+    one_facet = len({(dataset, epochs) for dataset, _, epochs in facets}) == 1
+    for axis, facet in zip(axes, facets):
+        dataset, model, epochs = facet
         by_setting = groups[facet]
-        settings = [s for s in ORDER if s in by_setting]
-        ys = list(range(len(settings)))[::-1]
-        extent = [THRESHOLD * 2]
-        for y, setting in zip(ys, settings):
+        settings = [item for item in ORDER if item in by_setting]
+        y_positions = list(range(len(settings)))[::-1]
+        min_bound = -THRESHOLD * 2
+        max_bound = THRESHOLD * 2
+        for y, setting in zip(y_positions, settings):
             if setting == REF:
-                ax.annotate(
-                    "reference", (0, y), xytext=(4, 0), textcoords="offset points", va="center", fontsize=8, color=INK2
+                axis.annotate(
+                    "reference",
+                    (THRESHOLD, y),
+                    xytext=(5, 0),
+                    textcoords="offset points",
+                    va="center",
+                    fontsize=8,
+                    color=INK2,
                 )
                 continue
-            d = paired_diff(by_setting[setting], by_setting[REF])
-            if d is None:
+            diff_stats = paired_diff(by_setting[setting], by_setting[REF])
+            if diff_stats is None:
                 continue
-            m, hw = d
-            hw = 0.0 if math.isnan(hw) else hw
-            extent.append(abs(m) + hw)
+            mean_val, half_width = diff_stats
+            half_width = 0.0 if math.isnan(half_width) else half_width
+            min_bound = min(min_bound, mean_val - half_width)
+            max_bound = max(max_bound, mean_val + half_width)
             color = ALONE if setting == NONE else NETAUG
-            ax.barh(y, m, height=0.6, color=color, xerr=hw or None, ecolor=INK2)
-            ax.annotate(
-                signed(m),
-                (m + hw if m >= 0 else m - hw, y),  # past the end of the error bar
-                xytext=(4 if m >= 0 else -4, 0),
+            axis.barh(y, mean_val, height=0.6, color=color, xerr=half_width or None, ecolor=INK2)
+            label_x = mean_val + half_width if mean_val >= 0 else mean_val - half_width
+            axis.annotate(
+                signed(mean_val),
+                (label_x, y),
+                xytext=(4 if mean_val >= 0 else -4, 0),
                 textcoords="offset points",
-                ha="left" if m >= 0 else "right",
+                ha="left" if mean_val >= 0 else "right",
                 va="center",
                 fontsize=8,
                 color=INK2,
             )
-        ax.axvline(0, color=MUTED, linewidth=1)
-        for x in (-THRESHOLD, THRESHOLD):
-            ax.axvline(x, color=MUTED, linewidth=1, linestyle="--")
-        span = max(extent) * 1.6  # room for the value labels
-        ax.set_xlim(-span, span)
-        ax.set_yticks(ys, settings)
-        ax.grid(axis="y", visible=False)
-        ax.set_xlabel("test accuracy difference against all (points)")
-        n = len({r["seed"] for rs in by_setting.values() for r in rs})
-        where = "" if one_facet else f", {DATASETS.get(ds, ds)}, {ep} epochs"
-        ax.set_title(f"{model}{where} (n={n})")
-    ds, _, ep = facets[0]
-    head = f"{DATASETS.get(ds, ds)}, {ep} epochs: " if one_facet else ""
-    many = any(len(rs) > 1 for f in facets for rs in groups[f].values())
+        axis.axvline(0, color=MUTED, linewidth=1)
+        for threshold_x in (-THRESHOLD, THRESHOLD):
+            axis.axvline(threshold_x, color=MUTED, linewidth=1, linestyle="--")
+        data_span = max(max_bound - min_bound, THRESHOLD * 4)
+        axis.set_xlim(min_bound - 0.30 * data_span, max_bound + 0.34 * data_span)
+        axis.set_yticks(y_positions, settings)
+        axis.grid(axis="y", visible=False)
+        axis.set_xlabel("test accuracy difference against all (points)")
+        seed_count = len({record["seed"] for records in by_setting.values() for record in records})
+        where = "" if one_facet else f", {DATASETS.get(dataset, dataset)}, {epochs} epochs"
+        axis.set_title(f"{model}{where} (n={seed_count})")
+    dataset, _, epochs = facets[0]
+    head = f"{DATASETS.get(dataset, dataset)}, {epochs} epochs: " if one_facet else ""
+    many = any(len(records) > 1 for facet in facets for records in groups[facet].values())
     stat = "paired by seed, mean and 95% CI; " if many else ""
     fig.suptitle(
         f"{head}channel-sorting ablation ({stat}blue: no sorting; dashed lines at ±{THRESHOLD:g} points)", y=1.02
@@ -280,21 +293,21 @@ def plot(groups: dict, out: Path) -> Path | None:
 def main() -> None:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("paths", nargs="*", default=["runs/sort_ablation.jsonl"])
-    p.add_argument("--lang", default="zh", choices=list(HEADERS), help="language of the header row")
-    p.add_argument("--plot", metavar="DIR", default=None, help="also write DIR/sort_ablation.png")
-    args = p.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("paths", nargs="*", default=["runs/sort_ablation.jsonl"])
+    parser.add_argument("--lang", default="zh", choices=list(HEADERS), help="language of the header row")
+    parser.add_argument("--plot", metavar="DIR", default=None, help="also write DIR/sort_ablation.png")
+    args = parser.parse_args()
     groups = load(args.paths)
     if not groups:
         sys.exit("no ablation records in " + ", ".join(args.paths))
     print(table(groups, args.lang))
     if args.plot:
-        stdout, sys.stdout = sys.stdout, sys.stderr  # keep the "wrote ..." line out of the table
+        saved_stdout, sys.stdout = sys.stdout, sys.stderr
         try:
             plot(groups, Path(args.plot))
         finally:
-            sys.stdout = stdout
+            sys.stdout = saved_stdout
 
 
 if __name__ == "__main__":

@@ -36,14 +36,21 @@ only-include = ["src/torchnetaug", "tests", "README.md", "LICENSE", "pyproject.t
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-norecursedirs = ["netaug", ".git", ".venv"]
+norecursedirs = [".git", ".venv"]
 
 [tool.ruff]
 line-length = 120
-extend-exclude = ["netaug", ".audit", "*.md"]
+extend-exclude = [".audit", "*.md"]
+
+[tool.ruff.lint]
+extend-select = ["N"]
+ignore = ["N812"]
+
+[tool.ty.environment]
+extra-paths = ["scripts"]
 
 [tool.ty.src]
-exclude = ["netaug", ".audit"]
+exclude = [".audit"]
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
