@@ -63,7 +63,7 @@ Observations:
 ### 3.2 Channel sorting
 
 - Across 9 sorts (3 seeds at epochs 10, 20, and 30), the largest max-width output change is 8.6e-6 against logits of 20 to 31. So sorting keeps the function on really trained weights.
-- **None of the 9 sorts moved any channel into the base.** Added channels use default PyTorch initialization, which scales by input channel count, so new weights start smaller. For example, in `layers.0.conv1` the standard deviation is 0.070 in the base block and 0.039 in the new block. Before training, the minimum base-channel importance already equals 1.06 to 1.19 times the maximum new-channel importance. During training, base channels receive gradients at every step, so the gap stays.
+- **None of the 9 sorts moved any channel into the base.** Added channels use default PyTorch initialization, which scales by input channel count, so new weights start smaller. For example, in `layers.0.conv1` the weight standard deviation is 0.070 in the base channels and 0.039 in the new channels. Before training, the minimum base-channel importance already equals 1.06 to 1.19 times the maximum new-channel importance. During training, base channels receive gradients at every step, so the gap stays.
 - Sorting changes only which channels middle widths keep (168 to 188 of 720 channels at ×2 swap before training). Thus `+sort10` helps wider models slightly (×1.5 +0.52, ×2.0 +0.26). Treat the base difference as seed noise.
 
 ### 3.3 Depth augmentation
@@ -153,6 +153,7 @@ The gains of the paper come from MobileNet-class models, so we also tested torch
 - Fan-out initialization of added channels performed worse (10.0% at 10 epochs), so we reverted it. Warmup lowers epoch-1 length ratio to 1.2, yet cosine stays 0.12 and NetAug still trails by 4.1 points.
 - This model cannot support a direct conclusion: total stride 32 shrinks 32×32 inputs to 1×1, leaving baseline at 41.6%. Width still helps: standalone width 0.5 reaches 45.02% (816,000 parameters).
 - For 40-epoch results with 3 seeds, see Section 4.7: baseline 41.08% to 41.81%, NetAug (no sorting) 13.46% to 36.50%.
+
 The raw data is in `runs/diag/mbv2_default_init/`.
 
 ### 4.7 Sorting ablation (3 seeds)

@@ -43,6 +43,7 @@ line-length = 120
 extend-exclude = [".audit", "*.md"]
 
 [tool.ruff.lint]
+extend-select = ["N"]
 ignore = ["N812"]
 
 [tool.ty.environment]

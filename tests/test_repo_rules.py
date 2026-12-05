@@ -84,14 +84,14 @@ def long_lists(text: str) -> list[tuple[int, int]]:
     item_count = 0
     start_line = 0
     inside_fence = False
-    for line_number, line in enumerate([*text.splitlines(), ""], start=1):
+    for line_number, line in enumerate([*text.splitlines(), "end"], start=1):
         if line.startswith("```"):
             inside_fence = not inside_fence
         if not inside_fence and LIST_ITEM_PATTERN.match(line):
             if item_count == 0:
                 start_line = line_number
             item_count += 1
-        elif inside_fence or not line.startswith("  ") or not line.strip():
+        elif inside_fence or not (line.startswith("  ") or not line.strip()):
             if item_count > MAX_LIST_ITEMS:
                 found.append((start_line, item_count))
             item_count = 0
@@ -208,11 +208,12 @@ def test_docs_open_with_at_most_five_key_points() -> None:
     assert problems == [], "\n".join(problems)
 
 
-def test_list_checker_counts_items_and_continuation_lines() -> None:
-    """Count list items across indented continuation lines and stop at blank lines."""
+def test_list_checker_counts_items_across_continuations_and_blank_lines() -> None:
+    """Count list items across continuation and blank lines, and stop at a paragraph."""
     six_items = "\n".join(f"- item {index}" for index in range(6))
     assert long_lists(six_items) == [(1, 6)]
-    assert long_lists("- one\n  more text\n- two\n\n- three") == []
+    assert long_lists("\n\n".join(f"- item {index}" for index in range(6))) == [(1, 6)]
+    assert long_lists("- one\n  more text\n- two\n\nA paragraph.\n\n- three\n- four\n- five\n- six") == []
     assert long_lists("```\n" + six_items + "\n```") == []
 
 
@@ -256,7 +257,7 @@ def test_docs_with_python_examples_are_executed() -> None:
 
 
 def test_python_files_add_no_new_standards_violations() -> None:
-    """Allow no new comment or naming violations beyond the recorded baseline."""
+    """Hold each file at its recorded violation count, so the count can only go down."""
     baseline = json.loads(STANDARDS_BASELINE_PATH.read_text(encoding="utf-8"))
     regressions = []
     for name in repository_text_files():
@@ -265,8 +266,12 @@ def test_python_files_add_no_new_standards_violations() -> None:
         current = standards_violation_count(name)
         allowed = baseline.get(name, 0)
         if current > allowed:
-            regressions.append(f"{name}: {current} violations, baseline {allowed}")
-    assert regressions == [], "Run scripts/check_standards.py on these files: " + "; ".join(regressions)
+            regressions.append(f"{name}: {current} violations, baseline {allowed}; fix the new violations")
+        elif current < allowed:
+            regressions.append(f"{name}: {current} violations, baseline {allowed}; lower the baseline")
+    stale_entries = sorted(set(baseline) - set(repository_text_files()))
+    assert stale_entries == [], f"Remove deleted files from {STANDARDS_BASELINE_PATH.name}: {stale_entries}"
+    assert regressions == [], "Standards baseline mismatch: " + "; ".join(regressions)
 
 
 def test_markdown_files_follow_english_style_rules() -> None:
