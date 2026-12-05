@@ -23,7 +23,7 @@
 | 靜態檢查 | `tests/test_standards.py:11` | 透過執行期 `sys.path.insert` 匯入 `check_standards`，導致 `ty check` 找不到模組。已在 `pyproject.toml` 加入 `extra-paths = ["scripts"]` 修正。 | 已修正 |
 | 初始化尺度 | `src/torchnetaug/netaug.py:250-265` | `_widen()` 以最大寬度 `in_max` 初始化動態層，再把原本用 `in_base` 初始化的權重複製到前段。新增通道的權重標準差因此比 base 通道小約 `sqrt(max_mult)` 倍，造成 TinyResNet 排序時幾乎不會把新通道換進 base（39 次排序僅 0 到 4 個）。 | 設計邊界（可用 `--init max` 覆寫） |
 | 單階段取樣 | `src/torchnetaug/netaug.py:181-188, 391-409` | 所有可增強群組共用同一份 `width_mults`，未內建官方的「前半段寬度與 expand 同增、後半段只留 expand 增強」兩階段排程。 | 刻意簡化 |
-| DDP 同步 | `src/torchnetaug/train.py:45-46`、`src/torchnetaug/netaug.py:809-822` | `netaug_step` 會解開 `.module`，但取樣同步仰賴外部傳入同 seed 的 `random.Random`，`sort_channels` 也未跨行程廣播排列，且未在多卡實測。 | 待核驗限制 |
+| DDP 同步 | `src/torchnetaug/train.py:132`、`src/torchnetaug/netaug.py:809-822` | `netaug_step` 會解開 `.module`，但取樣同步仰賴外部傳入同 seed 的 `random.Random`，`sort_channels` 也未跨行程廣播排列，且未在多卡實測。 | 待核驗限制 |
 | 支援層與追蹤 | `src/torchnetaug/graph.py:438-473` | 僅加寬 `nn.Conv2d`（dense 與 depthwise）、2D 輸入的 `nn.Linear` 與 BatchNorm；其他層與動態控制流保守固定寬度，不會算錯但會縮小增強範圍。 | 設計邊界 |
 
 ### 每步算力瓶頸實測

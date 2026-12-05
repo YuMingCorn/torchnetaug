@@ -14,6 +14,7 @@ Prints three tables:
 """
 
 import argparse
+import io
 import json
 import statistics
 import sys
@@ -123,7 +124,7 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=40, help="epochs of the short runs")
     parser.add_argument("--seeds", type=int, nargs="*", default=None, help="keep only these seeds")
     parsed_args = parser.parse_args()
-    if hasattr(sys.stdout, "reconfigure"):
+    if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
 
     arms = load_arms(parsed_args.paths, parsed_args.epochs, parsed_args.seeds)

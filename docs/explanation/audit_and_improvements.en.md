@@ -23,7 +23,7 @@ The audit identified these minor issues and design boundaries:
 | Static typing | `tests/test_standards.py:11` | Runtime `sys.path.insert` hid `check_standards` from `ty check`. Adding `extra-paths = ["scripts"]` in `pyproject.toml` fixed the diagnostic. | Fixed |
 | Init scale | `src/torchnetaug/netaug.py:250-265` | `_widen()` initializes dynamic layers with max-width fan-in and copies base weights to the front. New channels start smaller by about `sqrt(max_mult)`, so TinyResNet sorting rarely moves them into base. | Design boundary (`--init max` overrides) |
 | Single-stage sampling | `src/torchnetaug/netaug.py:181-188, 391-409` | All free groups share one `width_mults` list. The wrapper lacks the official two-stage schedule that stops outer-width augmentation in the second half. | Intentional simplification |
-| DDP sync | `src/torchnetaug/train.py:45-46`, `src/torchnetaug/netaug.py:809-822` | `netaug_step` unwraps `.module`, but sampling sync relies on matched RNG seeds. `sort_channels` does not broadcast permutations across ranks, and DDP remains untested. | Unverified limit |
+| DDP sync | `src/torchnetaug/train.py:132`, `src/torchnetaug/netaug.py:809-822` | `netaug_step` unwraps `.module`, but sampling sync relies on matched RNG seeds. `sort_channels` does not broadcast permutations across ranks, and DDP remains untested. | Unverified limit |
 | Supported layers | `src/torchnetaug/graph.py:438-473` | Only dense or depthwise `nn.Conv2d`, 2D `nn.Linear`, and BatchNorm widen. Other ops stay conservatively fixed, which preserves correctness but narrows augmentation. | Design boundary |
 
 ### Per-step GPU compute breakdown

@@ -232,3 +232,12 @@ print(wrapped.max_sizes)
 | Augmented | `nn.Conv2d` (normal and depthwise), 2D `nn.Linear`, BatchNorm, and standard ops between them |
 | Not augmented | Grouped conv, GroupNorm/LayerNorm, channel shuffle, `Conv1d`/`Conv3d`, and others; channels keep original width ([design.en.md Section 2.2](../explanation/design.en.md#22-whitelist-analysis)) |
 | Memory | Max-width parameters scale by about `max(width_mults)²` (about 9× for `(1.0, 2.0, 3.0)`) |
+
+## 9. Other public functions
+
+| Function | Purpose |
+|---|---|
+| `check_plain(model)` | Raises `TypeError` when the model already holds torchnetaug dynamic layers. `NetAugModel` and `analyze` call it first |
+| `inner_only_graph(model, example_inputs)` | Returns a `ChannelGraph` where only `inner` groups stay augmentable. Other groups keep their base width |
+| `inplace_distill_step(model, inputs, targets, criterion)` | Runs one inplace distillation step with the Sandwich Rule. The max-width network trains on labels, and the base model and random sub-networks train on its KL soft targets. Returns `(max_loss, base_loss)` |
+| `sort_channels_by_bn_gamma(model, optimizer)` | Sorts channels by the absolute gamma of the last BN in each group. Groups without a BN use the L1 importance of their readers |

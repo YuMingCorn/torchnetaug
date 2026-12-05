@@ -283,3 +283,22 @@ def test_markdown_files_follow_english_style_rules() -> None:
         for violation in check_standards.check_ste_in_markdown(read_text(name), name)
     ]
     assert violations == [], "\n".join(violations)
+
+
+def test_every_public_name_is_documented() -> None:
+    """Name every export of torchnetaug in the usage or design doc of each language."""
+    import torchnetaug
+
+    doc_sets = {
+        "zh": ("docs/howto/usage.md", "docs/explanation/design.md"),
+        "en": ("docs/howto/usage.en.md", "docs/explanation/design.en.md"),
+    }
+    missing = []
+    for language, doc_names in doc_sets.items():
+        combined = "\n".join(read_text(name) for name in doc_names)
+        missing.extend(
+            f"{language}: {public_name}"
+            for public_name in torchnetaug.__all__
+            if not re.search(rf"\b{re.escape(public_name)}\b", combined)
+        )
+    assert missing == [], f"Document these public names in docs/howto/usage(.en).md: {missing}"

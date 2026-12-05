@@ -232,3 +232,12 @@ print(wrapped.max_sizes)
 | 會被增強 | `nn.Conv2d`（一般與 depthwise）、2D 輸入的 `nn.Linear`、BatchNorm，以及它們之間的常見運算 |
 | 不會被增強 | 分組卷積、GroupNorm/LayerNorm、channel shuffle、`Conv1d`/`Conv3d` 等；對應通道維持原寬度（完整清單見 [design.md 第 2.2 節](../explanation/design.md#22-白名單分析)） |
 | 記憶體 | 最大寬度網路的參數量約為 base 模型的 `max(width_mults)²` 倍，例如 `(1.0, 2.0, 3.0)` 約 9 倍 |
+
+## 9. 其他公開函式
+
+| 函式 | 用途 |
+|---|---|
+| `check_plain(model)` | 模型已含 torchnetaug 的動態層時丟出 `TypeError`。`NetAugModel` 與 `analyze` 會先呼叫它 |
+| `inner_only_graph(model, example_inputs)` | 回傳只保留 `inner` 群組可增強的 `ChannelGraph`，其他群組固定在 base 寬度 |
+| `inplace_distill_step(model, inputs, targets, criterion)` | 執行一步原位蒸餾（三明治取樣規則）：最大寬度網路用標籤訓練，base 模型與隨機子網路用它的 KL 軟目標訓練。回傳 `(max_loss, base_loss)` |
+| `sort_channels_by_bn_gamma(model, optimizer)` | 依每個群組最後一個 BN 的 gamma 絕對值排序通道；沒有 BN 的群組改用讀取者的 L1 重要度 |
