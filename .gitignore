@@ -12,6 +12,4 @@ runs/
 data/
 .audit/
 
-# reference material, never pushed
-netaug/
 .worktrees/

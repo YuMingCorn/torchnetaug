@@ -2,11 +2,11 @@
 
 [繁體中文](README.md) | **English**
 
-Pure PyTorch implementation of [Network Augmentation (NetAug)](https://arxiv.org/abs/2110.08890) (Cai et al., ICLR 2022). It embeds a tiny model in wider shared-weight networks during training and exports the original model class with zero inference overhead.
+Pure PyTorch implementation of [Network Augmentation (NetAug)](https://arxiv.org/abs/2110.08890) (Cai et al., ICLR 2022). It embeds the base model in wider shared-weight networks during training and exports the original model class with zero inference overhead.
 
 ## Conclusion and scope
 
-1. **Correct implementation**: 611 correctness and doc tests verify forward outputs, gradients (Eq. 2), channel sorting, and export against plain PyTorch models.
+1. **Correct implementation**: Correctness and doc tests verify forward outputs, gradients (Eq. 2), channel sorting, and export against plain PyTorch models.
 2. **No material gain on our CIFAR setup**: across CIFAR-10 (3 seeds) and CIFAR-100 (8 seeds, TinyResNet, 40 epochs), no NetAug setting beats the baseline. Training the baseline for 40 more epochs gains +1.54 percentage points with less compute.
 3. **Scope boundary**: results cover CIFAR, 40 epochs, TinyResNet, and 32×32 MobileNetV2 only. The paper's gains come from 150-epoch ImageNet training on MobileNet-class models.
 
@@ -65,7 +65,7 @@ Requires Python 3.10+ and PyTorch 2.4+.
 ```bash
 uv sync                                                       # Dev environment
 pip install -e .                                              # Package only
-uv run pytest                                                 # 618 tests (611 correctness/docs + 7 standards)
+uv run pytest                                                 # correctness, doc-example, and standards tests
 uv run python scripts/check_standards.py --changed --with-ruff
 ```
 

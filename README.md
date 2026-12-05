@@ -2,11 +2,11 @@
 
 **繁體中文** | [English](README.en.md)
 
-以純 PyTorch 實作 [Network Augmentation（NetAug）](https://arxiv.org/abs/2110.08890)（Cai et al., ICLR 2022），訓練時自動把小模型放進共享權重的較寬網路，推論時匯出原模型類別且零額外成本。
+以純 PyTorch 實作 [Network Augmentation（NetAug）](https://arxiv.org/abs/2110.08890)（Cai et al., ICLR 2022），訓練時自動把 base 模型放進共享權重的較寬網路，推論時匯出原模型類別且零額外成本。
 
 ## 結論與適用邊界
 
-1. **實作正確**：611 個正確性與文件測試驗證前向、梯度（論文 Eq. 2）、通道排序與匯出皆符合論文定義。
+1. **實作正確**：正確性與文件測試驗證前向、梯度（論文 Eq. 2）、通道排序與匯出皆符合論文定義。
 2. **本專案 CIFAR 實驗無顯著增益**：在 CIFAR-10（3 seed）與 CIFAR-100（8 seed，TinyResNet 40 epoch）中，沒有任何 NetAug 設定在 95% 信賴區間勝過同 seed baseline；baseline 多訓 40 epoch 反而顯著提升 +1.54 個百分點且計算量更低。
 3. **適用邊界**：本結論僅限 CIFAR、40 epoch、TinyResNet 與 32×32 MobileNetV2；論文增益來自 ImageNet 150 epoch 的 MobileNet 類模型，本專案未重現該規模。
 
@@ -65,7 +65,7 @@ base 模型與同 seed baseline 的配對測試準確率差異（百分點），
 ```bash
 uv sync                                                       # 安裝開發環境
 pip install -e .                                              # 或只安裝套件
-uv run pytest                                                 # 618 項測試（611 正確性與範例 + 7 規範檢查）
+uv run pytest                                                 # 正確性、文件範例與規範檢查
 uv run python scripts/check_standards.py --changed --with-ruff
 ```
 

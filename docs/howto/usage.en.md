@@ -4,6 +4,14 @@
 
 This guide shows how to wrap models, train, sort channels, recalibrate BN, and export with `torchnetaug`. For conclusions and quickstart, see [README.en.md](../../README.en.md).
 
+## Key points
+
+1. **Wrap**: `NetAugModel` copies the original model and replaces the layers it can augment with dynamic layers. The base model output stays the same (Section 1).
+2. **Train**: Call `netaug_step` at each step. It runs one backward pass for the base loss and one for the augmented loss times α. The gradients accumulate in the shared weights (Section 4).
+3. **Sort**: `sort_channels` reorders channels by importance and keeps the function of the max-width network (Section 5).
+4. **Deploy**: After training, run `recalibrate_bn` to estimate the BN statistics again. Then call `export` to get a plain PyTorch model (Section 6).
+5. **Limits**: The model must contain only plain `torch.nn` layers. Section 8 lists the supported layers.
+
 ## 1. Wrap a model (`NetAugModel`)
 
 `NetAugModel` copies the model and replaces augmentable layers with dynamic layers. Original weights go to the front, so base mode matches the original model.

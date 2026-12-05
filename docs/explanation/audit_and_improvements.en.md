@@ -4,9 +4,17 @@
 
 This document reports the final code audit of `torchnetaug`, the key behavioral gaps against MIT HAN Lab's `tinyml`, and an analysis of KL-loss inplace distillation.
 
+## Key points
+
+1. **Correct code**: Static checks and all tests pass. The audit found no critical defect that violates the paper definition (Section 1).
+2. **Speed bottleneck**: Each NetAug step takes 2.6 to 4.3 times as long as baseline. GPU compute on the wide network causes this (Section 1).
+3. **Official gaps**: Four gaps matter most for training: the two-stage schedule, separate multiplier lists, whole-network initialization, and the BN statistics policy (Section 2).
+4. **Inplace distillation**: It needs the Sandwich Rule. It cannot replace random sampling alone (Section 3).
+5. **Next step**: Compare inplace distillation with longer baseline training under the same GPU time (Section 4).
+
 ## 1. Code defect audit
 
-The audit covers `src/torchnetaug/` and `examples/` and leaves the legacy `netaug/` directory untouched. Static checks (`uvx ruff check src examples tests`, `uvx ty check`) and all 618 tests (`uv run pytest`) pass. We found no critical defect that violates the NetAug paper definition.
+The audit covers `src/torchnetaug/` and `examples/`. Static checks (`uvx ruff check src examples tests`, `uvx ty check`) and all tests (`uv run pytest`) pass. We found no critical defect that violates the NetAug paper definition.
 
 The audit identified these minor issues and design boundaries:
 
@@ -67,5 +75,5 @@ Inplace distillation cannot simply replace random sampling on its own. It requir
 
 ## 4. Recommended discussion order
 
-1. To improve small-model accuracy on CIFAR directly, compare Route 2 against longer baseline training and external KD under the same GPU time budget.
+1. To improve base-model accuracy on CIFAR directly, compare Route 2 against longer baseline training and external KD under the same GPU time budget.
 2. To verify the NetAug paper mechanism itself, run Route 4 plus Route 1 first before moving from pure NetAug to inplace distillation.

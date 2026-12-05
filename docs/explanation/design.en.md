@@ -10,7 +10,7 @@ For usage, see the [README](../../README.en.md) and [usage.en.md](../howto/usage
 2. **Dynamic layers store weights at max width**: base weights sit at the front, so base mode matches the original model (Section 3).
 3. **One permutation per group**: sorting does not change the function of the max-width network (Section 5, with proof).
 4. **Export returns the original class**: you can export any width as a plain PyTorch model (Section 6).
-5. **Correctness has a test chain**: 611 correctness and doc tests compare each link with plain PyTorch models (Section 9).
+5. **Correctness has a test chain**: Correctness and doc tests compare each link with plain PyTorch models (Section 9).
 
 ## 1. Overview
 
@@ -517,21 +517,7 @@ flowchart TD
     T --> E --> Z["deployed model = trained base model"]
 ```
 
-`uv run pytest` runs 618 tests: 611 correctness and documentation tests plus 7 standards-checker tests. The correctness tests compare in float64 with tight tolerances. They randomize all parameters and BN statistics first, so default values cannot hide errors.
-
-| Test file | Count | What it checks |
-|---|---|---|
-| `test_correctness.py` | 111 | ① base = original model; ⑤ export (dtype, precision, per-module flags); ④ sorting keeps the function of the max-width network, and is ordered and idempotent; optimizer state permutation; augmented networks do not pollute BN; ③ the gradient equals Eq. 2 element-wise; whitelist edge cases |
-| `test_random_architectures.py` | 61 | ①④⑤ on 60 random architectures (residual, concat, depthwise, SE, and unsupported operations) |
-| `test_whitelist_lemmas.py` | 172 | Lemma S and the weight lemma of the dynamic layers |
-| `test_sorting.py` | 105 | Lemma I (60 random architectures); importance equals the official value on MBv2; the fallback and the extra-block rule; Theorem 3 and `.grad` permutation; error checks of `apply_permutations` |
-| `test_widths.py` | 55 | ② parameter count, weight shapes, outputs and BN updates at each width equal a model of that width built by its own constructor |
-| `test_depth.py` | 48 | ①③④⑤ for depth augmentation, identity initialization, state restore and error messages |
-| `test_onnx.py` | 12 | Exported models converted to ONNX with dynamo and TorchScript; onnxruntime outputs match (difference < 2e-8) |
-| `test_group_kinds.py` | 31 | Group kind counts of 4 torchvision models; block detection and `blocks=`; keys and errors of `scope`; sorting one kind keeps the function of the max-width network |
-| `test_dynamic_usage.py` | 8 | Manual use of dynamic layers; rejection of models that contain dynamic layers |
-| `test_docs.py` | 8 | The documentation examples run |
-| `test_standards.py` | 7 | Comment, naming, and ASD-STE100 standards checker script |
+`uv run pytest` runs the correctness tests, the documentation tests, and the standards checks. The correctness tests compare in float64 with tight tolerances. They randomize all parameters and BN statistics first, so default values cannot hide errors.
 
 Mutation tests show that these tests are effective. Matching tests fail when `netaug_step` ignores `alpha`, uses a different augmented network, permutes only producer outputs, or sorts incorrectly. Tests check post-sort order with a relative tolerance (1e-9 in float64, 1e-5 in float32) because other permutations change summation order.
 

@@ -1,0 +1,20 @@
+{
+  "examples/check_widths_fake_data.py": 6,
+  "examples/cifar_netaug.py": 56,
+  "examples/sort_ablation.py": 1,
+  "examples/summarize.py": 51,
+  "src/torchnetaug/depth.py": 7,
+  "src/torchnetaug/graph.py": 65,
+  "src/torchnetaug/layers.py": 2,
+  "src/torchnetaug/netaug.py": 89,
+  "tests/conftest.py": 11,
+  "tests/test_correctness.py": 77,
+  "tests/test_depth.py": 41,
+  "tests/test_dynamic_usage.py": 7,
+  "tests/test_group_kinds.py": 46,
+  "tests/test_onnx.py": 4,
+  "tests/test_random_architectures.py": 23,
+  "tests/test_sorting.py": 115,
+  "tests/test_whitelist_lemmas.py": 32,
+  "tests/test_widths.py": 38
+}
