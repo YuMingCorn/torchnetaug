@@ -7,7 +7,7 @@
 ## 結論與適用邊界
 
 1. **實作正確**：正確性與文件測試驗證前向、梯度（論文 Eq. 2）、通道排序與匯出皆符合論文定義。
-2. **本專案 CIFAR 實驗無顯著增益**：在 CIFAR-10（3 seed）與 CIFAR-100（8 seed，TinyResNet 40 epoch）中，沒有任何 NetAug 設定在 95% 信賴區間勝過同 seed baseline；baseline 多訓 40 epoch 反而顯著提升 +1.54 個百分點且計算量更低。
+2. **本專案 CIFAR 實驗無顯著增益**：在 CIFAR-10（3 seed）與 CIFAR-100（8 seed，TinyResNet 40 epoch）中，沒有任何 NetAug 設定在 95% 信賴區間勝過同 seed baseline；baseline 多訓 40 epoch 反而顯著提升 +1.54 個百分點且計算量更低。後續的步幅 8 MobileNetV2 聚焦實驗（seed 0）中，同時間 110 epoch baseline（71.87%）也高於所有 NetAug 與原位蒸餾設定（68.71% 到 71.02%）。
 3. **適用邊界**：本結論僅限 CIFAR、40 epoch、TinyResNet 與 32×32 MobileNetV2；論文增益來自 ImageNet 150 epoch 的 MobileNet 類模型，本專案未重現該規模。
 
 ## 30 秒上手
@@ -54,6 +54,7 @@ base 模型與同 seed baseline 的配對測試準確率差異（百分點），
 | 操作指南（How-to） | [usage.md](docs/howto/usage.md) | 完整 API、自訂網路、深度增強、通道排序、BN 校正與匯出 |
 | 原理與分析（Explanation） | [audit_and_improvements.md](docs/explanation/audit_and_improvements.md) | 程式碼稽核、官方差異摘要與原位蒸餾 KL Loss 改善分析 |
 | 原理與分析（Explanation） | [experiments.md](docs/explanation/experiments.md) | CIFAR-10/100 完整實驗、排序消融圖表與重現指令 |
+| 原理與分析（Explanation） | [experiment_plan.md](docs/explanation/experiment_plan.md) | 步幅 8 MobileNetV2 聚焦實驗計畫與 seed 0 實測結果 |
 | 原理與分析（Explanation） | [design.md](docs/explanation/design.md) | 通道群組分析、排序數學證明與正確性測試鏈 |
 | 參考資料（Reference） | [official_diff.md](docs/reference/official_diff.md) | 與官方 tinyml 實作的 20 項逐行對照 |
 | 參考資料（Reference） | [glossary.md](docs/reference/glossary.md) / [netaug_paper.md](docs/reference/netaug_paper.md) | 中英術語表、論文與官方實作筆記 |

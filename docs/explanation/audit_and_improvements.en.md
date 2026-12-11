@@ -22,7 +22,7 @@ The audit identified these minor issues and design boundaries:
 |---|---|---|---|
 | Static typing | `tests/test_standards.py:11` | Runtime `sys.path.insert` hid `check_standards` from `ty check`. Adding `extra-paths = ["scripts"]` in `pyproject.toml` fixed the diagnostic. | Fixed |
 | Init scale | `src/torchnetaug/netaug.py:250-265` | `_widen()` initializes dynamic layers with max-width fan-in and copies base weights to the front. New channels start smaller by about `sqrt(max_mult)`, so TinyResNet sorting rarely moves them into base. | Design boundary (`--init max` overrides) |
-| Single-stage sampling | `src/torchnetaug/netaug.py:181-188, 391-409` | All free groups share one `width_mults` list. The wrapper lacks the official two-stage schedule that stops outer-width augmentation in the second half. | Intentional simplification |
+| Single-stage sampling | `src/torchnetaug/netaug.py:181-188, 391-409` | All free groups share one `width_mults` list. `netaug_step(..., sample_scope="inner")` and `inner_only_graph()` now freeze outer groups when needed. | Supported via helpers |
 | DDP sync | `src/torchnetaug/train.py:132`, `src/torchnetaug/netaug.py:809-822` | `netaug_step` unwraps `.module`, but sampling sync relies on matched RNG seeds. `sort_channels` does not broadcast permutations across ranks, and DDP remains untested. | Unverified limit |
 | Supported layers | `src/torchnetaug/graph.py:438-473` | Only dense or depthwise `nn.Conv2d`, 2D `nn.Linear`, and BatchNorm widen. Other ops stay conservatively fixed, which preserves correctness but narrows augmentation. | Design boundary |
 
@@ -60,7 +60,7 @@ We ran an initial-weight gradient probe on MobileNetV2 width 0.35 on CUDA:
 
 Inplace distillation cannot simply replace random sampling on its own. It requires the **Sandwich Rule** for three reasons:
 
-- Under per-group random sampling, exported ×3 models trail standalone models by 7.0 to 20.5 percentage points (see [experiments.en.md](experiments.en.md#43-exported-wider-models)).
+- Under per-group random sampling, exported ×3 models trail standalone models by 7.0 to 20.5 percentage points (see [experiments.en.md](experiments.en.md#43-exported-wide-models)).
 - An under-trained wide model produces weak soft targets, so KL divergence passes noise instead of useful dark knowledge.
 - The Sandwich Rule updates the max-width model, the base model, and random sub-networks at every step. That makes the max-width teacher reliable, but raises compute to at least 3 forward-backward passes per step.
 
@@ -75,5 +75,5 @@ Inplace distillation cannot simply replace random sampling on its own. It requir
 
 ## 4. Recommended discussion order
 
-1. To improve base-model accuracy on CIFAR directly, compare Route 2 against longer baseline training and external KD under the same GPU time budget.
-2. To verify the NetAug paper mechanism itself, run Route 4 plus Route 1 first before moving from pure NetAug to inplace distillation.
+1. We implemented `inplace_distill_step()` and stride-8 MobileNetV2, and ran the seed 0 suite in [experiment_plan.en.md](experiment_plan.en.md).
+2. In that run, `distill` reached 71.02% in 29.14 minutes, while 110-epoch `baseline_long` reached 71.87% in 18.80 minutes. The main conclusion stays unchanged.

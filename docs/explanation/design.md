@@ -26,11 +26,11 @@ flowchart LR
 
 | 檔案 | 內容 |
 |---|---|
-| `graph.py` | `analyze()`、`ChannelGraph`、`LayerRole`、`TraceError`：求出通道群組 |
-| `layers.py` | `DynamicConv2d`、`DynamicLinear`、`DynamicBatchNorm`：動態層 |
+| `graph.py` | `analyze()`、`ChannelGraph`、`GroupInfo`、`LayerRole`、`TraceError`、`check_plain()`：求出通道群組 |
+| `layers.py` | `DynamicModule`、`DynamicConv2d`、`DynamicLinear`、`DynamicBatchNorm`：動態層 |
 | `depth.py` | `DepthStack`、`tie_channels`：深度增強 |
 | `netaug.py` | `NetAugModel`：建立動態模型、切換寬度與深度、排序、匯出 |
-| `train.py` | `netaug_step()`、`recalibrate_bn()` |
+| `train.py` | `netaug_step()`、`inplace_distill_step()`、`recalibrate_bn()`、`inner_only_graph()`、`sort_channels_by_bn_gamma()` |
 
 ## 2. 通道群組
 
@@ -217,7 +217,7 @@ base 模型永遠使用前段通道。排序把每個群組中最重要的通道
 
 對排序範圍（`scope`，見第 5.2 節）內的每個群組：
 
-1. 計算重要度（`channel_importance()`）：所有 dense 讀取者在對應輸入段上的權重 L1 範數。沒有 dense 讀取者時，改用 dense 生產者的輸出權重；BN 與 depthwise 的權重不使用。深度增強的額外 block 只用於整個在額外 block 內的群組（第 5.1 節的重要度定義）。精度至少 float32。
+1. 計算重要度（`channel_importance()`）：所有 dense 讀取者在對應輸入段上的權重 L1 範數。沒有 dense 讀取者時，改用 dense 生產者的輸出權重；`channel_importance()` 不使用 BN 與 depthwise 權重，若要依 BN γ 絕對值排序則改用 `sort_channels_by_bn_gamma()`。深度增強的額外 block 只用於整個在額外 block 內的群組（第 5.1 節的重要度定義）。精度至少 float32。
 2. `perm = argsort(重要度, descending=True, stable=True)`。
 3. 把 `perm` 套到所有攜帶這個群組的張量：
 

@@ -2,15 +2,15 @@
 
 [繁體中文](experiment_plan.md) | **English**
 
-Date: 2026-11-30. Status: plan, not run yet. See [experiments.en.md](experiments.en.md) for the earlier results, [audit_and_improvements.en.md](audit_and_improvements.en.md) for the improvement routes, and [glossary.md](../reference/glossary.md) for the terms.
+Date: 2026-12-11. Status: completed seed 0 single-seed run on Colab L4 (Section 8). See [experiments.en.md](experiments.en.md) for the earlier results, [audit_and_improvements.en.md](audit_and_improvements.en.md) for the improvement routes, and [glossary.md](../reference/glossary.md) for the terms.
 
 ## 1. Key points
 
-1. **Purpose:** Find out if 4 new training configurations let NetAug increase the test accuracy of the base model. The earlier experiments showed no significant gain.
-2. **Scope:** CIFAR-100, MobileNetV2 0.35 (total stride 8), 8 configurations, 3 seeds for each configuration first, 24 training runs.
-3. **Controls:** All configurations use the same recipe. A baseline that trains for about 110 epochs uses about the same GPU time as NetAug.
-4. **The plan fixes the decision rules before the runs** (section 5). Three seeds are a screening round. Only promising configurations get 8 seeds.
-5. **Cost:** Stage 1 takes about 6 hours on the local RTX 3060 Ti. The estimate for a Colab T4 is 11 to 13 hours.
+1. **Scope:** We ran 8 configurations on CIFAR-100 with MobileNetV2 0.35 (total stride 8) for seed 0 on Colab L4 (fp16), without stage 2.
+2. **Equal-time control won:** `baseline_long` (110 epochs, 18.80 minutes) reached 71.87% test accuracy and beat every NetAug and inplace distillation setting.
+3. **Pure NetAug:** `inner_nosort` reached 70.68% (+0.27 points against 40-epoch `baseline`) and `inner_l1` reached 70.33%. Widening all free groups or sorting by BN γ dropped accuracy to 68.71%–69.70%.
+4. **Inplace distillation:** `distill` reached 71.02% (+0.61 points against `baseline`, +0.69 points against `inner_l1`). It took 29.14 minutes and trailed `baseline_long` by 0.85 points.
+5. **Statistical boundary:** One seed gives no 95% confidence interval under Section 5. Thus the multi-seed conclusion in [README.en.md](../../README.en.md) stays unchanged.
 
 ```mermaid
 flowchart LR
@@ -45,9 +45,9 @@ Shared recipe: 40 epochs, batch 128, Nesterov SGD, lr 0.1 cosine, 5 warmup epoch
 | NetAug inner + BN γ sorting (`inner_gamma`) | NetAug | Inner groups | Inner groups, absolute BN γ | 0.36 |
 | NetAug all (`all_nosort`) | NetAug | All free groups | None | 0.39 |
 | NetAug all + L1 sorting (`all_l1`) | NetAug | All free groups | All free groups, L1 importance | 0.39 |
-| In-place distillation (`distill`) | Sandwich sampling with KL in-place distillation | Inner groups | Inner groups, L1 importance | 0.63 |
+| Inplace distillation (`distill`) | Sandwich sampling with KL inplace distillation | Inner groups | Inner groups, L1 importance | 0.63 |
 
-In-place distillation trains 3 networks in each step. The max-width network learns from the labels. The base model and 1 random augmented network learn from the output of the max-width network (temperature 2.0). The base model also gets a label loss with weight 0.5.
+Inplace distillation trains 3 networks in each step. The max-width network learns from the labels. The base model and 1 random augmented network learn from the output of the max-width network (temperature 2.0). The base model also gets a label loss with weight 0.5.
 
 ## 4. Comparisons
 
@@ -58,7 +58,7 @@ Each comparison uses the paired difference of the same seed. The metric is the t
 | `inner_nosort` against `baseline` | Does NetAug give a gain when it widens only inner groups? |
 | `inner_l1` and `inner_gamma` against `inner_nosort` | Does channel sorting help? Which importance is better? |
 | `all_nosort` and `all_l1` against `inner_nosort` and `inner_l1` | Is it worse to widen and sort all free groups than only inner groups? |
-| `distill` against `inner_l1` | Is KL in-place distillation better than the augmented loss of NetAug? |
+| `distill` against `inner_l1` | Is KL inplace distillation better than the augmented loss of NetAug? |
 | Each configuration against `baseline_long` | At equal GPU time, is NetAug better than a longer baseline? |
 
 ## 5. Decision rules
@@ -84,7 +84,8 @@ The epoch count of `baseline_long` is 40 times the epoch time ratio of NetAug in
 | 2 | At most 2 configurations and 2 baselines, 5 more seeds | 4 to 7 hours | 7 to 15 hours |
 
 - The 8 training runs of one seed take about 2 hours locally and about 3.6 to 4.3 hours on a T4.
-- In-place distillation uses about 4.9 times the GPU time of the baseline. If it goes to stage 2, add a 200-epoch baseline as its equal-time control (`LONG_EPOCHS=200`). The upper limits of 7 and 15 hours for stage 2 apply to this case.
+- Inplace distillation uses about 4.9 times the GPU time of the baseline locally, or 4.0 times on Colab L4. If it enters stage 2, add a 200-epoch baseline (`LONG_EPOCHS=200`).
+- We ran the suite on Colab L4 (fp16). Stage 0 measured second-epoch times of 10.4 seconds for `baseline` and 28.9 seconds for `netaug` inner and all. Inplace distillation took 41.8 seconds per epoch. The 2.78 ratio keeps `LONG_EPOCHS=110`, and all 8 seed 0 runs took 153.40 minutes (about 2.56 hours).
 - All configurations of one comparison must run on the same GPU type and with the same autocast precision.
 
 ## 7. Procedure
@@ -109,3 +110,31 @@ flowchart TD
 ```bash
 SEEDS="3 4 5 6 7" ARMS="baseline baseline_long inner_l1" bash examples/run_colab_suite.sh
 ```
+
+## 8. Measured results (seed 0, Colab L4)
+
+We executed the final run with `SEEDS="0"`, `AMP=fp16`, and `LONG_EPOCHS=110`. The 8 records live in `runs/colab/focused_suite.jsonl`. Because one seed cannot produce a 95% confidence interval, `examples/summarize_suite.py` prints `n/a` for verdicts. The tables below report the seed 0 differences for directional reading.
+
+| Configuration | Epochs | Test acc (%) | Train acc (%) | Minutes | Against `baseline` | Against `baseline_long` | Export ×2 / ×3 (%) |
+|---|---|---|---|---|---|---|---|
+| `baseline` | 40 | 70.41 | 86.01 | 6.83 | +0.00 | −1.46 | — |
+| `baseline_long` | 110 | **71.87** | 96.39 | 18.80 | +1.46 | +0.00 | — |
+| `inner_nosort` | 40 | 70.68 | 86.60 | 19.98 | +0.27 | −1.19 | 71.05 / 70.96 |
+| `inner_l1` | 40 | 70.33 | 86.90 | 19.36 | −0.08 | −1.54 | 71.26 / 71.36 |
+| `inner_gamma` | 40 | 68.71 | 83.51 | 19.49 | −1.70 | −3.16 | 70.04 / 69.88 |
+| `all_nosort` | 40 | 69.57 | 84.53 | 19.99 | −0.84 | −2.30 | 70.96 / 70.84 |
+| `all_l1` | 40 | 69.70 | 85.26 | 19.81 | −0.71 | −2.17 | 70.90 / 71.37 |
+| `distill` | 40 | 71.02 | 85.39 | 29.14 | +0.61 | −0.85 | 71.71 / 72.52 |
+
+Ablation differences for seed 0 (percentage points):
+
+| Comparison | Difference (points) | Observation |
+|---|---|---|
+| `inner_l1` against `inner_nosort` | −0.35 | L1 sorting on inner groups does not beat no sorting |
+| `inner_gamma` against `inner_nosort` | −1.97 | BN γ sorting drops base-model accuracy clearly |
+| `inner_gamma` against `inner_l1` | −1.62 | BN γ sorting trails L1 sorting |
+| `all_nosort` against `inner_nosort` | −1.11 | Widening all free groups trails inner-only widening |
+| `all_l1` against `inner_l1` | −0.63 | Widening and sorting all free groups still trails inner-only |
+| `distill` against `inner_l1` | +0.69 | Inplace distillation lifts base and ×3 accuracy, at the highest compute cost |
+
+Summary: changing the total stride to 8 lifts the 40-epoch baseline from 41.61% to 70.41%, and inner-only widening avoids outer-group interference. Still, spending the same GPU time on 110-epoch `baseline_long` (18.80 minutes, 71.87%) beats every NetAug and inplace distillation setting. The conclusion in [README.en.md](../../README.en.md) stays unchanged.

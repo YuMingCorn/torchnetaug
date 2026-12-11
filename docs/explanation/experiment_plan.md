@@ -2,15 +2,15 @@
 
 **繁體中文** | [English](experiment_plan.en.md)
 
-日期：2026-11-30。狀態：計畫，尚未執行。先前的實驗結果見 [experiments.md](experiments.md)，改善方向見 [audit_and_improvements.md](audit_and_improvements.md)，術語見 [glossary.md](../reference/glossary.md)。
+日期：2026-12-11。狀態：已完成 seed 0 單 seed 執行（Colab L4，見第 8 節）。先前的實驗結果見 [experiments.md](experiments.md)，改善方向見 [audit_and_improvements.md](audit_and_improvements.md)，術語見 [glossary.md](../reference/glossary.md)。
 
 ## 1. 重點
 
-1. **目的：** 檢查 4 個新的訓練設定能否讓 NetAug 提高 base 模型的測試準確率。先前的實驗沒有顯著增益。
-2. **範圍：** CIFAR-100、MobileNetV2 0.35（總步幅 8）、8 種設定、每種設定先跑 3 個 seed，共 24 次訓練。
-3. **對照：** 所有設定用相同的配方。另外加一個訓練約 110 epoch 的 baseline，它的 GPU 時間約等於 NetAug。
-4. **判讀規則在執行前決定**（第 5 節）。3 個 seed 只做篩選，有希望的設定才補到 8 個 seed。
-5. **用量：** 第 1 階段在本機 RTX 3060 Ti 約 6 小時，在 Colab T4 估計 11 到 13 小時。
+1. **範圍：** 實際執行 CIFAR-100、MobileNetV2 0.35（總步幅 8）、8 種設定，固定 seed 0 共 8 次訓練（Colab L4、fp16），不進入第 2 階段。
+2. **同時間對照勝出：** `baseline_long`（110 epoch、18.80 分鐘）達到 71.87% 測試準確率，高於所有 NetAug 與原位蒸餾設定。
+3. **純 NetAug 表現：** `inner_nosort` 為 70.68%（比 40 epoch `baseline` 高 0.27 個百分點），`inner_l1` 為 70.33%；加寬所有可增強群組或用 BN γ 排序都降到 68.71% 到 69.70%。
+4. **原位蒸餾表現：** `distill` 達到 71.02%（比 40 epoch `baseline` 高 0.61 個百分點，比 `inner_l1` 高 0.69 個百分點），但耗時 29.14 分鐘，仍比 `baseline_long` 低 0.85 個百分點。
+5. **統計邊界：** 本次只跑 seed 0，無法計算第 5 節的 95% 信賴區間，因此僅作單 seed 觀察，維持 [README.md](../../README.md) 既有結論不變。
 
 ```mermaid
 flowchart LR
@@ -84,7 +84,8 @@ flowchart LR
 | 2 | 最多 2 種設定加 2 個 baseline，再跑 5 個 seed | 4 到 7 小時 | 7 到 15 小時 |
 
 - 每個 seed 的 8 次訓練在本機約 2 小時，在 T4 約 3.6 到 4.3 小時。
-- 原位蒸餾的 GPU 時間約為 baseline 的 4.9 倍。它進入第 2 階段時，另外加一個 200 epoch 的 baseline 作為相同時間的對照（`LONG_EPOCHS=200`）。第 2 階段的上限 7 小時與 15 小時就是這種情況。
+- 原位蒸餾的 GPU 時間約為 baseline 的 4.9 倍（本機）或 4.0 倍（Colab L4）。它進入第 2 階段時，另外加一個 200 epoch 的 baseline 作為相同時間的對照（`LONG_EPOCHS=200`）。
+- 實際執行改用 Colab L4（fp16）。第 0 階段實測第 2 個 epoch 耗時：`baseline` 10.4 秒（0.17 分鐘）、`netaug` inner 與 all 皆 28.9 秒（0.48 分鐘）、原位蒸餾 41.8 秒（0.70 分鐘）。比值 2.78 對應 `LONG_EPOCHS=110`，seed 0 全部 8 次訓練實測共 153.40 分鐘（約 2.56 小時）。
 - 同一個比較的所有設定必須在同一種 GPU 與同一種 autocast 精度下執行。
 
 ## 7. 執行方式
@@ -109,3 +110,31 @@ flowchart TD
 ```bash
 SEEDS="3 4 5 6 7" ARMS="baseline baseline_long inner_l1" bash examples/run_colab_suite.sh
 ```
+
+## 8. 實測結果（seed 0，Colab L4）
+
+實際收尾執行固定 `SEEDS="0"`、`AMP=fp16`、`LONG_EPOCHS=110`，資料存於 `runs/colab/focused_suite.jsonl`（8 筆完整紀錄）。因為只有 1 個 seed，`examples/summarize_suite.py` 無法計算 95% 信賴區間（判讀欄為 `n/a`），以下列出同 seed 差值供方向判讀。
+
+| 設定 | epoch | 測試準確率（%） | 訓練準確率（%） | 耗時（分鐘） | 對 `baseline` | 對 `baseline_long` | 匯出 ×2 / ×3（%） |
+|---|---|---|---|---|---|---|---|
+| `baseline` | 40 | 70.41 | 86.01 | 6.83 | +0.00 | −1.46 | — |
+| `baseline_long` | 110 | **71.87** | 96.39 | 18.80 | +1.46 | +0.00 | — |
+| `inner_nosort` | 40 | 70.68 | 86.60 | 19.98 | +0.27 | −1.19 | 71.05 / 70.96 |
+| `inner_l1` | 40 | 70.33 | 86.90 | 19.36 | −0.08 | −1.54 | 71.26 / 71.36 |
+| `inner_gamma` | 40 | 68.71 | 83.51 | 19.49 | −1.70 | −3.16 | 70.04 / 69.88 |
+| `all_nosort` | 40 | 69.57 | 84.53 | 19.99 | −0.84 | −2.30 | 70.96 / 70.84 |
+| `all_l1` | 40 | 69.70 | 85.26 | 19.81 | −0.71 | −2.17 | 70.90 / 71.37 |
+| `distill` | 40 | 71.02 | 85.39 | 29.14 | +0.61 | −0.85 | 71.71 / 72.52 |
+
+消融差值（seed 0，百分點）：
+
+| 比較 | 差值（百分點） | 觀察 |
+|---|---|---|
+| `inner_l1` 對 `inner_nosort` | −0.35 | inner 群組加 L1 排序沒有高於不排序 |
+| `inner_gamma` 對 `inner_nosort` | −1.97 | BN γ 排序顯著拉低 base 模型準確率 |
+| `inner_gamma` 對 `inner_l1` | −1.62 | BN γ 排序不如 L1 排序 |
+| `all_nosort` 對 `inner_nosort` | −1.11 | 加寬所有可增強群組不如只加寬 inner 群組 |
+| `all_l1` 對 `inner_l1` | −0.63 | 加寬並排序所有群組仍低於只處理 inner 群組 |
+| `distill` 對 `inner_l1` | +0.69 | 原位蒸餾提高 base 與 ×3 寬模型準確率，但算力成本最高 |
+
+總結：修正步幅 8 把 baseline 從 41.61% 提高到 70.41%，只加寬 inner 群組也確實避免外層通道干擾，但把相同 GPU 時間用來多訓練 baseline（110 epoch，18.80 分鐘，71.87%）仍高於所有 NetAug 與原位蒸餾設定。本專案維持 [README.md](../../README.md) 既有結論。

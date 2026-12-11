@@ -26,11 +26,11 @@ flowchart LR
 
 | File | Content |
 |---|---|
-| `graph.py` | `analyze()`, `ChannelGraph`, `LayerRole`, `TraceError`: find the channel groups |
-| `layers.py` | `DynamicConv2d`, `DynamicLinear`, `DynamicBatchNorm`: dynamic layers |
+| `graph.py` | `analyze()`, `ChannelGraph`, `GroupInfo`, `LayerRole`, `TraceError`, `check_plain()`: find the channel groups |
+| `layers.py` | `DynamicModule`, `DynamicConv2d`, `DynamicLinear`, `DynamicBatchNorm`: dynamic layers |
 | `depth.py` | `DepthStack`, `tie_channels`: depth augmentation |
 | `netaug.py` | `NetAugModel`: build the dynamic model, switch width and depth, sort, export |
-| `train.py` | `netaug_step()`, `recalibrate_bn()` |
+| `train.py` | `netaug_step()`, `inplace_distill_step()`, `recalibrate_bn()`, `inner_only_graph()`, `sort_channels_by_bn_gamma()` |
 
 ## 2. Channel groups
 
@@ -217,7 +217,7 @@ So sorting does not need depthwise layers. It needs only this: every producer, m
 
 For each group in the sort scope (`scope`, see Section 5.2):
 
-1. Compute the importance (`channel_importance()`): the L1 norm of the weights of all dense readers on the matching input segment. If there is no dense reader, use the output weights of the dense producers; BN and depthwise weights are never used. The extra blocks of depth augmentation count only for a group that lives in the extra blocks (see the importance definition in Section 5.1). The precision is at least float32.
+1. Compute the importance (`channel_importance()`): the L1 norm of the weights of all dense readers on the matching input segment. If there is no dense reader, use the output weights of the dense producers. `channel_importance()` never uses BN or depthwise weights, while `sort_channels_by_bn_gamma()` provides an optional BN γ metric. The extra blocks of depth augmentation count only for a group that lives in the extra blocks (see the importance definition in Section 5.1). The precision is at least float32.
 2. `perm = argsort(importance, descending=True, stable=True)`.
 3. Apply `perm` to every tensor that carries this group:
 

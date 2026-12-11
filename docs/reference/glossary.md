@@ -31,6 +31,9 @@
 | 欠擬合 | underfitting | 模型連訓練資料都學不好 / the model cannot fit even the training data | |
 | 過擬合 | overfitting | 模型記住訓練資料，但泛化差 / the model fits the training data but generalizes poorly | |
 | 配方 | recipe | 訓練超參數與排程的組合 / a set of training hyperparameters and schedules | |
+| 原位蒸餾 | inplace distillation | 最大寬度網路用標籤訓練，其軟輸出以 KL 散度指導 base 模型與隨機增強網路 / train the max-width network on labels and distill its soft outputs via KL divergence to the base model and random augmented networks | In-place distillation |
+| 三明治取樣 | Sandwich sampling | 每步同時訓練最大寬度網路、base 模型與隨機增強網路的取樣方式 / sample the max-width network, the base model, and random augmented networks at each step | |
+| 加寬範圍 | widen scope | 選擇要加寬的群組範圍（全部可增強群組或只含 inner 群組） / the group scope widened during training (all free groups or inner groups only) | |
 
 ## 通道結構 / Channel structure
 
@@ -53,7 +56,7 @@
 | 中文 | English | 定義 / Definition | 避免 / Avoid |
 |---|---|---|---|
 | 通道排序 | channel sorting | 把重要的通道移到群組前段 / move important channels to the front of each group | |
-| 重要度 | importance | dense 讀取者權重的 L1 範數；沒有讀取者時用 dense 生產者 / L1 norm of the dense readers' weights; the dense producers when there is no reader | |
+| 重要度 | importance | 排序通道的分數；預設為 dense 讀取者權重的 L1 範數（無讀取者時用 dense 生產者），也可用 BN γ 絕對值 / score used to sort channels; defaults to the L1 norm of dense readers' weights (or dense producers when there is no reader), or absolute BN γ | |
 | 有序 | ordered | 每個寬度的前 `k` 個通道都是重要度最高的 `k` 個 / for every width, the first `k` channels are the `k` most important ones | 已排好、排序完成 |
 | 群組類別 | group kind | `group_kinds()` 的分類：`fixed`、`depth-tied`、`inner`、`concat-segment`、`residual`、`closed` / the classes of `group_kinds()` | 群組種類、群組型別 |
 | 排序範圍 | sort scope | `sort_channels(scope=...)` 選擇要排序的群組 / the groups that `sort_channels(scope=...)` sorts | 排序區域 |

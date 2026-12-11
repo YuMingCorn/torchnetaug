@@ -22,7 +22,7 @@
 |---|---|---|---|
 | 靜態檢查 | `tests/test_standards.py:11` | 透過執行期 `sys.path.insert` 匯入 `check_standards`，導致 `ty check` 找不到模組。已在 `pyproject.toml` 加入 `extra-paths = ["scripts"]` 修正。 | 已修正 |
 | 初始化尺度 | `src/torchnetaug/netaug.py:250-265` | `_widen()` 以最大寬度 `in_max` 初始化動態層，再把原本用 `in_base` 初始化的權重複製到前段。新增通道的權重標準差因此比 base 通道小約 `sqrt(max_mult)` 倍，造成 TinyResNet 排序時幾乎不會把新通道換進 base（39 次排序僅 0 到 4 個）。 | 設計邊界（可用 `--init max` 覆寫） |
-| 單階段取樣 | `src/torchnetaug/netaug.py:181-188, 391-409` | 所有可增強群組共用同一份 `width_mults`，未內建官方的「前半段寬度與 expand 同增、後半段只留 expand 增強」兩階段排程。 | 刻意簡化 |
+| 單階段取樣 | `src/torchnetaug/netaug.py:181-188, 391-409` | 所有可增強群組共用同一份 `width_mults`。後續已補上 `netaug_step(..., sample_scope="inner")` 與 `inner_only_graph()`，可在後半段或全程固定外層群組。 | 已由輔助函式支援 |
 | DDP 同步 | `src/torchnetaug/train.py:132`、`src/torchnetaug/netaug.py:809-822` | `netaug_step` 會解開 `.module`，但取樣同步仰賴外部傳入同 seed 的 `random.Random`，`sort_channels` 也未跨行程廣播排列，且未在多卡實測。 | 待核驗限制 |
 | 支援層與追蹤 | `src/torchnetaug/graph.py:438-473` | 僅加寬 `nn.Conv2d`（dense 與 depthwise）、2D 輸入的 `nn.Linear` 與 BatchNorm；其他層與動態控制流保守固定寬度，不會算錯但會縮小增強範圍。 | 設計邊界 |
 
@@ -75,5 +75,5 @@
 
 ## 4. 建議的下一步討論順序
 
-1. 若目標是讓 base 模型在 CIFAR 上真正提點，優先比較「路線 2（原位蒸餾 + 三明治取樣）」與「直接延長 baseline 訓練或外部教師蒸餾」在**相同 GPU 時間預算**下的準確率。
-2. 若目標是驗證 NetAug 論文本身的機制，優先執行「路線 4（修正 MobileNetV2 步幅）+ 路線 1（對齊官方兩階段排程）」，再決定是否要脫離純 NetAug 轉向原位蒸餾。
+1. 本專案已實作 `inplace_distill_step()` 與總步幅 8 的 MobileNetV2，並在 [experiment_plan.md](experiment_plan.md) 完成 seed 0 的 8 組對照實驗。
+2. 實測結果顯示 `distill` 在 29.14 分鐘達到 71.02%，高於 40 epoch baseline（70.41%），但同時間預算的 110 epoch `baseline_long` 只花 18.80 分鐘就達到 71.87%，結論維持不變。

@@ -1,6 +1,6 @@
 # neural_network_augmentation
 
-純 PyTorch 的神經網路增強（NetAug）套件 `torchnetaug`。專案已於 2026-11-24 結束：實作符合論文定義，但 NetAug 在本專案的 CIFAR 實驗中沒有顯著效果。結論見 [README.md](README.md)，文件在 `docs/`（API 在 `docs/howto/usage.md`，設計與決定在 `docs/explanation/design.md`）。
+純 PyTorch 的神經網路增強（NetAug）套件 `torchnetaug`。專案已於 2026-12-11 完成實驗收尾：實作符合論文定義，但 NetAug 在本專案的 CIFAR 實驗（含 seed 0 的步幅 8 MobileNetV2 聚焦套件）中沒有勝過同時間 baseline。結論見 [README.md](README.md)，文件在 `docs/`（API 在 `docs/howto/usage.md`，設計與決定在 `docs/explanation/design.md`，聚焦實驗在 `docs/explanation/experiment_plan.md`）。
 
 ## 驗證
 
@@ -14,6 +14,6 @@
 ## 環境
 
 - Windows 10，RTX 3060 Ti（8 GB）。系統沒有 Python，一律用 `uv run ...`。
-- Python 與 PyTorch 用最新版。torch 用 cu128 版：顯卡驅動 576 最高只支援 CUDA 12.9，而較新的 torch 只有 cu130 版。
+- Python 與 PyTorch 用最新版。本機鎖定 cu128 版（`pyproject.toml` 設定 `pytorch-cu128` 來源，目前本機驅動為 621.47）。
 - PyPI 最新 torch 的 CPU 版測試指令：`uv run --isolated --no-project --no-sources --with "torch==2.15.0" --with torchvision --with pytest --with-editable . pytest`。
 - CIFAR 官方主機的 SSL 憑證過期，Python 下載會失敗。用 `curl -L` 下載到 `data/`，torchvision 會檢查 MD5。

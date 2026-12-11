@@ -7,7 +7,7 @@ Pure PyTorch implementation of [Network Augmentation (NetAug)](https://arxiv.org
 ## Conclusion and scope
 
 1. **Correct implementation**: Correctness and doc tests verify forward outputs, gradients (Eq. 2), channel sorting, and export against plain PyTorch models.
-2. **No material gain on our CIFAR setup**: across CIFAR-10 (3 seeds) and CIFAR-100 (8 seeds, TinyResNet, 40 epochs), no NetAug setting beats the baseline. Training the baseline for 40 more epochs gains +1.54 percentage points with less compute.
+2. **No material gain on our CIFAR setup**: across CIFAR-10 (3 seeds) and CIFAR-100 (8 seeds, TinyResNet, 40 epochs), no NetAug setting beats the baseline. Training the baseline for 40 more epochs gains +1.54 percentage points with less compute. On stride-8 MobileNetV2 (seed 0), the equal-time 110-epoch baseline (71.87%) also beats every NetAug and inplace distillation setting (68.71%–71.02%).
 3. **Scope boundary**: results cover CIFAR, 40 epochs, TinyResNet, and 32×32 MobileNetV2 only. The paper's gains come from 150-epoch ImageNet training on MobileNet-class models.
 
 ## 30-second quickstart
@@ -54,6 +54,7 @@ Paired test-accuracy difference of the base model against the same-seed baseline
 | How-to | [usage.en.md](docs/howto/usage.en.md) | Full API, custom networks, depth aug, channel sorting, BN calibration, and export |
 | Explanation | [audit_and_improvements.en.md](docs/explanation/audit_and_improvements.en.md) | Code audit, official parity gaps, and KL-loss inplace distillation analysis |
 | Explanation | [experiments.en.md](docs/explanation/experiments.en.md) | Full CIFAR-10/100 results, sorting ablation figures, and reproduction commands |
+| Explanation | [experiment_plan.en.md](docs/explanation/experiment_plan.en.md) | Stride-8 MobileNetV2 focused suite plan and seed 0 results |
 | Explanation | [design.en.md](docs/explanation/design.en.md) | Channel-group analysis, sorting proofs, and correctness test chain |
 | Reference | [official_diff.en.md](docs/reference/official_diff.en.md) | 20-item line-by-line comparison with MIT HAN Lab's `tinyml` |
 | Reference | [glossary.md](docs/reference/glossary.md) / [netaug_paper.md](docs/reference/netaug_paper.md) | Bilingual glossary and paper/official-code notes |
