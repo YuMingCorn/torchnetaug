@@ -99,3 +99,51 @@ def test_main_prints_ablation_table(suite_summary, tmp_path, monkeypatch, capsys
     output = capsys.readouterr().out
     assert "| inner_l1 vs inner_nosort | +2.10" in output
     assert "| gain |" in output
+
+
+def test_plot_suite_writes_png_with_exported_widths(suite_summary, tmp_path, monkeypatch):
+    results = tmp_path / "suite.jsonl"
+    records = [
+        {"method": "baseline", "epochs": 40, "seed": 0, "test_acc": 0.7041, "train_acc": 0.8601, "minutes": 6.83},
+        {"method": "baseline", "epochs": 110, "seed": 0, "test_acc": 0.7187, "train_acc": 0.9639, "minutes": 18.80},
+        {
+            "method": "netaug",
+            "epochs": 40,
+            "seed": 0,
+            "widen_scope": "inner",
+            "sort_every": 0,
+            "sort_metric": "l1",
+            "test_acc": 0.7068,
+            "train_acc": 0.8660,
+            "minutes": 19.98,
+            "width_acc": {
+                "1": {"params": 524228, "export_test_acc": 0.7068},
+                "2": {"params": 772580, "export_test_acc": 0.7105},
+                "3": {"params": 1020932, "export_test_acc": 0.7096},
+            },
+        },
+        {
+            "method": "inplace_distill",
+            "epochs": 40,
+            "seed": 0,
+            "widen_scope": "inner",
+            "sort_every": 5,
+            "sort_metric": "l1",
+            "test_acc": 0.7102,
+            "train_acc": 0.8539,
+            "minutes": 29.14,
+            "width_acc": {
+                "1": {"params": 524228, "export_test_acc": 0.7102},
+                "2": {"params": 772580, "export_test_acc": 0.7171},
+                "3": {"params": 1020932, "export_test_acc": 0.7252},
+            },
+        },
+    ]
+    results.write_text("\n".join(json.dumps(record) for record in records), encoding="utf-8")
+    plot_dir = tmp_path / "figures"
+    monkeypatch.setattr(sys, "argv", ["summarize_suite.py", str(results), "--plot", str(plot_dir)])
+    suite_summary.main()
+    output_path = plot_dir / "focused_suite.png"
+    assert output_path.is_file()
+    assert output_path.stat().st_size > 0
+    assert suite_summary.plot_suite({}, plot_dir) is None

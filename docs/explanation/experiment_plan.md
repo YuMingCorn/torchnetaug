@@ -1,45 +1,45 @@
-# torchnetaug 聚焦實驗計畫
+# torchnetaug 聚焦實驗協議
 
 **繁體中文** | [English](experiment_plan.en.md)
 
-日期：2026-11-30。狀態：計畫，尚未執行。先前的實驗結果見 [experiments.md](experiments.md)，改善方向見 [audit_and_improvements.md](audit_and_improvements.md)，術語見 [glossary.md](../reference/glossary.md)。
+日期：2026-12-11（執行），2026-12-13（收尾歸檔）。本文件保留步幅 8 MobileNetV2 聚焦實驗的事前協議、實驗組設計、判讀規則與執行方式。完整實測數據與圖表見 [experiments.md 第 5 節](experiments.md#5-步幅-8-mobilenetv2-聚焦實驗seed-0colab-l4)，改善分析見 [audit_and_improvements.md](audit_and_improvements.md)，術語見 [glossary.md](../reference/glossary.md)。
 
 ## 1. 重點
 
-1. **目的：** 檢查 4 個新的訓練設定能否讓 NetAug 提高 base 模型的測試準確率。先前的實驗沒有顯著增益。
-2. **範圍：** CIFAR-100、MobileNetV2 0.35（總步幅 8）、8 種設定、每種設定先跑 3 個 seed，共 24 次訓練。
-3. **對照：** 所有設定用相同的配方。另外加一個訓練約 110 epoch 的 baseline，它的 GPU 時間約等於 NetAug。
-4. **判讀規則在執行前決定**（第 5 節）。3 個 seed 只做篩選，有希望的設定才補到 8 個 seed。
-5. **用量：** 第 1 階段在本機 RTX 3060 Ti 約 6 小時，在 Colab T4 估計 11 到 13 小時。
+1. **這份協議已隨專案收尾歸檔。** 我們在 Colab L4（fp16）完成 seed 0 全部 8 個實驗組，不進入第 2 階段。
+2. **協議鎖定 4 項先前不適合的預設設定。** 調整包含步幅 8 MobileNetV2、只加寬 inner 群組、最大寬度網路整體初始化，以及前段定期排序。
+3. **等時 baseline 作為算力基準。** `baseline_long` 依第 0 階段實測每 epoch 耗時比值定為 110 epoch，用來比較相同 GPU 時間下的準確率。
+4. **判讀規則在執行前固定。** `examples/summarize_suite.py` 依 95% 信賴區間自動印出判讀，單 seed 執行輸出 `n/a`。
+5. **實測結果全部移至統一實驗報告。** 數據、消融差值與 `focused_suite.png` 見 [experiments.md 第 5 節](experiments.md#5-步幅-8-mobilenetv2-聚焦實驗seed-0colab-l4)，結論維持 [README.md](../../README.md) 不變。
 
 ```mermaid
 flowchart LR
-    S0["第 0 階段<br/>Colab 冒煙測試與計時"] --> S1["第 1 階段<br/>8 種設定 × 3 個 seed"]
-    S1 --> D{"有設定通過<br/>篩選規則？"}
-    D -- "有" --> S2["第 2 階段<br/>最多 2 種設定補到 8 個 seed"]
+    S0["第 0 階段<br/>Colab 冒煙測試與計時"] --> S1["第 1 階段<br/>8 個實驗組 × 3 個 seed"]
+    S1 --> D{"有實驗組通過<br/>篩選規則？"}
+    D -- "有" --> S2["第 2 階段<br/>最多 2 個實驗組補到 8 個 seed"]
     D -- "沒有" --> W["更新文件<br/>結論維持"]
     S2 --> W2["更新文件<br/>依第 5 節判定結論"]
 ```
 
 ## 2. 根據
 
-先前的診斷（2026-11-29）沒有找到實作錯誤，但指出 4 個不適合的預設設定。這份計畫逐項檢查它們。
+2026-11-29 的診斷沒有找到實作錯誤，但指出 4 個不適合的預設設定。這份協議逐項檢查它們。
 
-| 先前的設定 | 觀察 | 這份計畫的設定 |
+| 先前的設定 | 觀察 | 這份協議的設定 |
 |---|---|---|
-| 加寬並排序所有可增強群組 | 排序分類器前的群組會把 538 個通道移入 base 模型，base 模型輸出改變 0.582；只排序 inner 群組時只改變 5.25e-6 | 只加寬並排序 inner 群組，並保留「所有可增強群組」設定作為對照 |
-| 保留 base 模型權重，只初始化新通道 | 新通道的權重標準差較小，通道排序沒有移動任何通道 | 最大寬度網路整體重新初始化（`--init max`） |
-| 全程排序，或完全不排序 | 先前沒有測試只在訓練前段排序的排程 | warmup 後每 5 個 epoch 排序一次，最後 25% 的 epoch 不排序 |
-| 總步幅 32 的 MobileNetV2 | 32×32 輸入最後只剩 1×1，baseline 只有 41.6% | 總步幅 8，最後的特徵圖是 4×4 |
+| 加寬並排序所有可增強群組 | 排序分類器前的群組會把 538 個通道移入 base 模型，輸出改變 0.582；只排序 inner 群組只改變 5.25e-6 | 只加寬並排序 inner 群組，並保留全部可增強群組實驗組作為對照 |
+| 保留 base 模型權重，只初始化新通道 | 新通道權重標準差較小，通道排序沒有移動任何通道 | 最大寬度網路整體重新初始化（`--init max`） |
+| 全程排序，或完全不排序 | 先前未測只在訓練前段排序的排程 | warmup 後每 5 個 epoch 排序一次，最後 25% 的 epoch 不排序 |
+| 總步幅 32 的 MobileNetV2 | 32×32 輸入最後只剩 1×1，baseline 只有 41.61% | 總步幅 8，最後的特徵圖是 4×4 |
 
-## 3. 設定
+## 3. 實驗組
 
-共同配方：40 epoch、batch 128、Nesterov SGD、lr 0.1 cosine、warmup 5 epoch、weight decay 5e-4、label smoothing 0.1、fp16 autocast。執行腳本是 `examples/run_colab_suite.sh`，括號內是腳本中的名稱。
+共同配方為 40 epoch、batch 128、Nesterov SGD、lr 0.1 cosine、warmup 5 epoch、weight decay 5e-4、label smoothing 0.1 與 fp16 autocast。執行腳本是 `examples/run_colab_suite.sh`，括號內為腳本使用的實驗組名稱。
 
-| 設定 | 方法 | 加寬範圍 | 通道排序 | 本機每 epoch（分鐘） |
+| 實驗組 | 方法 | 加寬範圍 | 通道排序 | 本機每 epoch（分鐘） |
 |---|---|---|---|---|
 | baseline（`baseline`） | 只訓練 base 模型 | 無 | 無 | 0.13 |
-| 長 baseline（`baseline_long`） | 只訓練 base 模型，110 epoch | 無 | 無 | 0.13 |
+| 等時 baseline（`baseline_long`） | 只訓練 base 模型，110 epoch | 無 | 無 | 0.13 |
 | NetAug inner（`inner_nosort`） | NetAug | inner 群組 | 無 | 0.36 |
 | NetAug inner + L1 排序（`inner_l1`） | NetAug | inner 群組 | inner 群組，L1 重要度 | 0.36 |
 | NetAug inner + BN γ 排序（`inner_gamma`） | NetAug | inner 群組 | inner 群組，BN γ 絕對值 | 0.36 |
@@ -47,11 +47,11 @@ flowchart LR
 | NetAug 全部 + L1 排序（`all_l1`） | NetAug | 所有可增強群組 | 所有可增強群組，L1 重要度 | 0.39 |
 | 原位蒸餾（`distill`） | 三明治取樣加 KL 原位蒸餾 | inner 群組 | inner 群組，L1 重要度 | 0.63 |
 
-原位蒸餾每步訓練 3 個網路。最大寬度網路用標籤。base 模型與 1 個隨機增強網路用最大寬度網路的輸出（溫度 2.0）。base 模型另外加上標籤 loss，權重 0.5。
+原位蒸餾每步訓練 3 個網路。最大寬度網路用標籤訓練。base 模型與 1 個隨機增強網路用最大寬度網路的輸出訓練（溫度 2.0），base 模型另加權重 0.5 的標籤 loss。
 
 ## 4. 比較
 
-每個比較都用同一個 seed 的配對差異，指標是 base 模型的測試準確率。
+每個比較都使用同 seed 的配對差異，指標為 base 模型的測試準確率。
 
 | 比較 | 回答的問題 |
 |---|---|
@@ -59,53 +59,53 @@ flowchart LR
 | `inner_l1`、`inner_gamma` 對 `inner_nosort` | 通道排序有沒有幫助？哪一種重要度較好？ |
 | `all_nosort`、`all_l1` 對 `inner_nosort`、`inner_l1` | 加寬與排序所有可增強群組是否比只處理 inner 群組差？ |
 | `distill` 對 `inner_l1` | KL 原位蒸餾是否比 NetAug 的增強 loss 好？ |
-| 每種設定對 `baseline_long` | 相同 GPU 時間下，NetAug 是否比多訓練 baseline 好？ |
+| 每個實驗組對 `baseline_long` | 相同 GPU 時間下，NetAug 是否優於等時 baseline？ |
 
 ## 5. 判讀規則
 
-這些規則在執行前決定，之後不更改。`examples/summarize_suite.py` 會印出每種設定的判讀結果。
+以下規則在執行前固定，之後不更改。`examples/summarize_suite.py` 會依規則印出各實驗組的判讀。
 
-1. **判讀。** 配對差異的 95% 信賴區間（t 分布）下限大於 0：「有增益」。上限小於 +0.5 個百分點：「沒有實質增益」。其他：「無法判定」。這和 [experiments.md](experiments.md) 的規則相同。第 4 節的消融比較也用這條規則，但不影響第 2 階段的選擇。
-2. **篩選（3 個 seed）。** 對 `baseline` 的判讀是「有增益」，或是「無法判定」且平均配對差異至少 +0.3 個百分點：這個設定進入第 2 階段。最多選平均最高的 2 種設定。
-3. **確認（8 個 seed）。** 第 2 階段把選中的設定、`baseline` 與 `baseline_long` 補到 8 個 seed。結論只用 seed 3 到 7 判讀，因為 seed 0 到 2 已用來選擇設定。8 個 seed 的結果也一起列出。
-4. **結論。** 一種設定對 `baseline` 與 `baseline_long` 都是「有增益」：結論改為「NetAug 在這個範圍有效」。只對 `baseline` 有增益：結論是「有增益，但不如把相同時間用來多訓練 baseline」。
-5. **其他情況。** [README.md](../../README.md) 的結論維持不變，文件只補上這組實驗的結果。
+1. **配對差異判讀。** 95% 信賴區間（t 分布）下限大於 0 判為「有增益」，上限小於 +0.5 個百分點判為「沒有實質增益」，其餘判為「無法判定」。這與 [experiments.md](experiments.md) 的規則相同，第 4 節消融比較也套用此規則但不影響第 2 階段篩選。
+2. **第 1 階段篩選（3 個 seed）。** 對 `baseline` 判為「有增益」，或判為「無法判定」且平均配對差異至少 +0.3 個百分點時進入第 2 階段，最多選平均最高的 2 個實驗組。
+3. **第 2 階段確認（8 個 seed）。** 將選中的實驗組、`baseline` 與 `baseline_long` 補到 8 個 seed。結論僅用 seed 3 至 7 判讀，因為 seed 0 至 2 已用於篩選。
+4. **結論更新門檻。** 某實驗組同時對 `baseline` 與 `baseline_long` 判為「有增益」時，結論改為「NetAug 在這個範圍有效」。只對 `baseline` 有增益時，結論改為「有增益，但不如把相同時間用來訓練等時 baseline」。
+5. **其他情況與實際收尾。** 若無實驗組達標或提前收尾，[README.md](../../README.md) 維持既有結論。實際執行在 Colab L4 完成 seed 0 後即收尾，未進入第 2 階段。
 
 ## 6. 用量
 
-本機時間是執行腳本第 2 個 epoch 的實測時間（RTX 3060 Ti、fp16），不含載入資料與評估的固定時間。T4 的時間用先前 TinyResNet 的實測比值估計，T4 約慢 1.8 倍。第 0 階段會在 T4 上量每種設定 1 個 epoch 的時間，再更新這張表。
-
-`baseline_long` 的 epoch 數是 40 乘上 NetAug inner 與 baseline 每 epoch 時間的比值，取到 10 的倍數。本機的比值是 2.8，所以是 110。第 0 階段在執行實驗的機器上重新量這個比值。
+本機時間為腳本第 2 個 epoch 的實測時間（RTX 3060 Ti、fp16），不含資料載入與評估。T4 時間依先前 TinyResNet 實測比值估計，約慢 1.8 倍。`baseline_long` 的 epoch 數取 40 乘上 NetAug inner 與 baseline 每 epoch 時間比值，再取 10 的倍數。
 
 | 階段 | 內容 | 本機 | Colab T4（估計） |
 |---|---|---|---|
-| 0 | 冒煙測試與每種設定 1 個 epoch 的計時 | 5 分鐘 | 10 到 15 分鐘 |
-| 1 | 8 種設定 × 3 個 seed | 約 6 小時 | 11 到 13 小時 |
-| 2 | 最多 2 種設定加 2 個 baseline，再跑 5 個 seed | 4 到 7 小時 | 7 到 15 小時 |
+| 0 | 冒煙測試與每個實驗組 1 個 epoch 計時 | 5 分鐘 | 10 至 15 分鐘 |
+| 1 | 8 個實驗組 × 3 個 seed | 約 6 小時 | 11 至 13 小時 |
+| 2 | 最多 2 個實驗組加 2 個 baseline，再跑 5 個 seed | 4 至 7 小時 | 7 至 15 小時 |
 
-- 每個 seed 的 8 次訓練在本機約 2 小時，在 T4 約 3.6 到 4.3 小時。
-- 原位蒸餾的 GPU 時間約為 baseline 的 4.9 倍。它進入第 2 階段時，另外加一個 200 epoch 的 baseline 作為相同時間的對照（`LONG_EPOCHS=200`）。第 2 階段的上限 7 小時與 15 小時就是這種情況。
-- 同一個比較的所有設定必須在同一種 GPU 與同一種 autocast 精度下執行。
+- 單一 seed 的 8 次訓練在本機約 2 小時，在 T4 約 3.6 至 4.3 小時。
+- 原位蒸餾的 GPU 時間約為 baseline 的 4.9 倍（本機）或 4.0 倍（Colab L4）。若進入第 2 階段，協議會另加 200 epoch baseline（`LONG_EPOCHS=200`）。
+- 實際執行採用 Colab L4（fp16）。第 0 階段實測第 2 個 epoch 耗時：`baseline` 10.4 秒、`netaug` inner 與 all 皆 28.9 秒、原位蒸餾 41.8 秒。比值 2.78 對應 `LONG_EPOCHS=110`，seed 0 全部 8 次訓練共耗時 153.40 分鐘（2.56 小時）。
+- 同一個比較的所有實驗組必須在同型 GPU 與相同 autocast 精度下執行。
 
 ## 7. 執行方式
 
 ```mermaid
 flowchart TD
-    A["建立 Colab T4 工作階段"] --> B["取得程式碼並安裝套件"]
+    A["建立 Colab GPU 工作階段"] --> B["取得程式碼並安裝套件"]
     B --> C["上傳 CIFAR-100 並檢查 MD5"]
     C --> D["冒煙測試：3 種方法各 1 個 epoch"]
     D --> E["在虛擬機背景執行 run_colab_suite.sh"]
     E --> F["每 10 分鐘下載結果檔"]
-    F --> G{"套件完成，或<br/>工作階段被回收？"}
+    F --> G{"聚焦實驗完成，或<br/>工作階段被回收？"}
     G -- "完成" --> H["停止工作階段<br/>執行 summarize_suite.py"]
     G -- "被回收" --> A
 ```
 
-- 結果檔是 `runs/colab/focused_suite.jsonl`。冒煙測試與計時要寫到別的檔案。執行腳本會跳過結果檔中已完成的訓練，所以工作階段被回收後可以接著跑。
-- 腳本依 seed 的順序執行：先完成 seed 0 的 8 種設定，再跑 seed 1。中斷時仍有完整的配對資料。
-- Colab 免費額度沒有固定的重置時間。T4 無法配置時，備案是在本機分批執行，每批 1 個 seed。同一個 seed 的 8 次訓練必須在同一台機器上完成，本機結果寫到另一個結果檔。
-- `ARMS`、`SEEDS`、`EPOCHS`、`LONG_EPOCHS` 環境變數可以選擇設定、seed 與 epoch 數。例如第 2 階段：
+- 結果檔位於 `runs/colab/focused_suite.jsonl`。冒煙測試與計時寫入別的檔案。執行腳本會跳過結果檔中已完成的訓練，工作階段中斷後可直接續跑。
+- 腳本依 seed 順序跑完 8 個實驗組，中斷時仍保有完整配對資料。
+- 若 Colab 無法配置 GPU，備案為本機逐 seed 執行並寫入獨立結果檔，不可混用跨機器的配對資料。
+- `ARMS`、`SEEDS`、`EPOCHS` 與 `LONG_EPOCHS` 環境變數可指定實驗組、seed 與 epoch 數。例如重跑 seed 0 並繪圖：
 
 ```bash
-SEEDS="3 4 5 6 7" ARMS="baseline baseline_long inner_l1" bash examples/run_colab_suite.sh
+SEEDS="0" AMP=fp16 LONG_EPOCHS=110 bash examples/run_colab_suite.sh runs/colab/focused_suite.jsonl
+uv run python examples/summarize_suite.py runs/colab/focused_suite.jsonl --plot docs/figures
 ```

@@ -2,40 +2,40 @@
 
 **繁體中文** | [English](experiments.en.md)
 
-日期：2026-11-19（CIFAR-10）、2026-11-23–24（CIFAR-100）、2026-11-27（排序消融，第 4.7 節）。程式設計與正確性驗證見 [design.md](design.md)，專案結論見 [README.md](../../README.md)，術語見 [glossary.md](../reference/glossary.md)。
+日期：2026-11-19（CIFAR-10）、2026-11-23 至 24（CIFAR-100）、2026-11-27（排序消融，第 4.7 節）、2026-12-11（步幅 8 MobileNetV2 聚焦實驗，第 5 節）。研究已於 2026-12-13 收尾，不進行第 2 階段。程式設計與正確性驗證見 [design.md](design.md)，聚焦實驗的事前協議見 [experiment_plan.md](experiment_plan.md)，專案結論見 [README.md](../../README.md)，術語見 [glossary.md](../reference/glossary.md)。
 
 ## 1. 重點
 
-1. **NetAug 沒有顯著提高 base 模型的測試準確率。** CIFAR-10 的增益在 +0.34 個百分點以內，小於 seed 雜訊。CIFAR-100（每種設定 8 個 seed）沒有任何 NetAug 設定的 95% 信賴區間下限大於 0。
-2. **baseline 多訓練 40 epoch 有顯著增益**：+1.54 個百分點（95% CI [+0.85, +2.24]）。它的計算量約為 2 倍，仍少於本環境中 NetAug 的 2.6 倍。
-3. **訓練準確率上升，測試準確率沒有**（CIFAR-10 每個 seed +0.7 到 +1.3 個百分點；CIFAR-100 ×1 平均 +1.16 個百分點）。深度增強、通道排序與官方實作的配方選項都沒有改變結果（MobileNetV2 上排序在每個 seed 都減少了 NetAug 的損失，但仍低於 baseline，見第 4.7 節）。
-4. **匯出的寬模型比同寬度單獨訓練的模型低 1.3 到 20.5 個百分點。** MobileNetV2 在 NetAug 下更差（3 個 seed 都低於 baseline），原因未確定。
-5. **沒有找到實作錯誤。** 所有匯出模型與動態模型的輸出差異都是 0。
+1. **NetAug 沒有顯著提高 base 模型的測試準確率。** CIFAR-10 的增益在 +0.34 個百分點以內，小於 seed 雜訊。CIFAR-100 每種設定 8 個 seed，沒有任何 NetAug 設定的 95% 信賴區間下限大於 0。
+2. **多訓練 baseline 的效果優於 NetAug。** 在 TinyResNet ×0.25 上，80 epoch baseline 提升 +1.54 個百分點（95% CI [+0.85, +2.24]），計算量約 2 倍，低於本環境 NetAug 的 2.6 倍。在步幅 8 MobileNetV2 聚焦實驗的 seed 0 中，110 epoch 等時 baseline 達到 71.87%，高於所有 NetAug 與原位蒸餾實驗組（68.71% 至 71.02%）。
+3. **訓練準確率上升，測試準確率沒有同步提升。** CIFAR-10 每個 seed 的訓練準確率上升 0.7 至 1.3 個百分點，CIFAR-100 ×1 平均上升 1.16 個百分點。深度增強、通道排序、官方配方選項與原位蒸餾都沒有讓 40 epoch 訓練勝過等時 baseline。
+4. **匯出的寬模型落後單獨訓練的同寬度模型。** TinyResNet 匯出的寬模型低 1.3 至 20.5 個百分點。步幅 32 的 MobileNetV2 在 NetAug 下退化，改為步幅 8 並只加寬 inner 群組後消除嚴重退化，但仍低於等時 baseline。
+5. **實作沒有找到違反論文定義的錯誤。** 所有匯出模型與動態模型的輸出差異都是 0，排序後的最大寬度網路輸出變化在 float64 下不超過 5.6e-12。
 
 ```mermaid
 flowchart LR
-    Q["NetAug 為什麼沒效果？"] --> A["設定不適合？<br/>→ 第 4.1、4.2 節：欠擬合設定仍無增益"]
-    Q --> B["實作有錯？<br/>→ 測試與第 4.3–4.5 節：沒有找到錯誤"]
-    Q --> C["方法在此範圍無效？<br/>→ 第 4.8 節：可能，未證實"]
+    Q["NetAug 為什麼沒效果？"] --> A["設定不適合？<br/>第 4.1、4.2、5 節：欠擬合與步幅 8 仍未勝過等時 baseline"]
+    Q --> B["實作有錯？<br/>測試與第 4.3 至 4.5 節：沒有找到錯誤"]
+    Q --> C["方法在此範圍無效？<br/>第 4.8 節：可能，未在 ImageNet 驗證"]
 ```
 
 ## 2. 共同設定
 
 | 項目 | 設定 |
 |---|---|
-| 程式碼 | 分支 `feat/torchnetaug`：CIFAR-10 寬度 `941b37a`、深度 `83e5073`、CIFAR-100 `f81bdfc`、排序消融 `13a9f0e` |
-| 環境 | Python 3.14.3、PyTorch 2.11.0+cu128、Windows 10、RTX 3060 Ti 8 GB（bf16）；Colab Tesla T4 15 GB（CIFAR-100 補齊至 8 個 seed 的後半批次，fp16） |
-| 模型 | TinyResNet：CIFAR 版 ResNet-18，寬度 1/8（8、16、32、64 通道，176,402 個參數）；`--width` 再乘上 base 寬度倍數 |
-| 訓練 | 40 epoch、batch 128、Nesterov SGD（momentum 0.9）、lr 0.1 cosine、weight decay 5e-4（BN 與 bias 不做）、隨機裁切與水平翻轉、16-bit autocast（3060 Ti 用 bf16，T4 用 fp16） |
-| NetAug | `width_mults=(1.0, 2.0, 3.0)`、`alpha=1.0`、每個通道群組各自抽寬度、全程增強 |
-| 評估 | 每個模型先用 10,000 張訓練影像（無資料增強）重新估計 BN 統計值。測試準確率用 10,000 張測試影像，訓練準確率用前 10,000 張訓練影像 |
-| 比較 | 同一個 seed 的 base 初始化與資料順序相同，所以和 baseline 逐 seed 配對相減 |
+| 程式碼 | 分支 `feat/torchnetaug`：CIFAR-10 寬度 `941b37a`、深度 `83e5073`、CIFAR-100 `f81bdfc`、排序消融 `13a9f0e`、聚焦實驗 `06c8fdf` |
+| 環境 | Python 3.14.3、PyTorch 2.11.0+cu128、Windows 10、RTX 3060 Ti 8 GB（bf16）；Colab Tesla T4 15 GB（CIFAR-100 補齊 8 個 seed 的後半批次，fp16）；Colab L4（聚焦實驗 seed 0，fp16） |
+| 模型 | TinyResNet（CIFAR 版 ResNet-18，寬度 1/8，8、16、32、64 通道，176,402 個參數，`--width` 乘上 base 寬度倍數）；MobileNetV2 0.35（第 4.6 與 4.7 節步幅 32，第 5 節步幅 8） |
+| 訓練 | 40 epoch、batch 128、Nesterov SGD（momentum 0.9）、lr 0.1 cosine、weight decay 5e-4（BN 與 bias 不做）、隨機裁切與水平翻轉、16-bit autocast |
+| NetAug | `width_mults=(1.0, 2.0, 3.0)`、`alpha=1.0`、每個通道群組各自抽寬度；第 5 節另測只加寬 inner 群組與原位蒸餾 |
+| 評估 | 每個模型先用 10,000 張訓練影像（無資料增強）重新校正 BN 統計值。測試準確率用 10,000 張測試影像，訓練準確率用前 10,000 張訓練影像 |
+| 比較 | 同一個 seed 的 base 初始化與資料順序相同，和 baseline 逐 seed 配對相減 |
 
 ## 3. CIFAR-10
 
 ### 3.1 寬度增強
 
-每種設定 3 個 seed。`+sort10` 表示每 10 個 epoch 排序一次通道。
+每種設定 3 個 seed。`+sort10` 每 10 個 epoch 排序一次通道。
 
 | 方法 | test acc (%) | train acc (%) | 配對差異（百分點） |
 |---|---|---|---|
@@ -43,7 +43,7 @@ flowchart LR
 | netaug | 87.07 ± 0.39 | 92.70 ± 0.20 | +0.15 ± 0.74（s0 +0.83、s1 +0.27、s2 −0.64） |
 | netaug+sort10 | 87.26 ± 0.09 | 92.81 ± 0.23 | +0.34 ± 0.44（s0 +0.76、s1 +0.37、s2 −0.11） |
 
-從 NetAug 模型匯出的各寬度與同寬度單獨訓練的模型（test acc %）：
+從 NetAug 模型匯出的各寬度與同寬度單獨訓練的模型比較（test acc %）：
 
 | 寬度 | 參數量 | 單獨訓練 | netaug 匯出 | netaug+sort10 匯出 |
 |---|---|---|---|---|
@@ -53,22 +53,22 @@ flowchart LR
 | ×2.5 | 1,094,750 | 91.27 ± 0.33 | 88.32 ± 0.31 | 88.49 ± 0.23 |
 | ×3.0 | 1,575,202 | 91.62 ± 0.30 | 88.44 ± 0.18 | 88.50 ± 0.27 |
 
-觀察：
+主要觀察如下：
 
-- base 的增益小於配對差異的標準差，3 個 seed 中各有一個為負。
-- 每個 seed 的訓練準確率都上升 0.7 到 1.3 個百分點。這符合「緩解欠擬合」的機制，但測試準確率沒有對應上升。
-- 匯出的寬模型從 ×1.5 起低 1.3 到 3.2 個百分點，寬度越大差距越大。新增通道只在被抽到時才得到梯度。
-- 論文的增益（ImageNet、MobileNetV2-Tiny、150 epoch，+1.6 個百分點）沒有重現。資料集、模型與訓練長度都不同。官方預設還會在最後 75 個 epoch 停止寬度增強（只有 expand ratio 仍抽樣），並每個 epoch 排序；本實驗全程增強，每 10 個 epoch 排序。
+- base 模型的增益小於配對差異的標準差，3 個 seed 中各有一個為負。
+- 每個 seed 的訓練準確率都上升 0.7 至 1.3 個百分點。這符合緩解欠擬合的機制，但測試準確率沒有對應上升。
+- 匯出的寬模型從 ×1.5 起低 1.3 至 3.2 個百分點，寬度越大差距越大。新增通道只在被抽到時得到梯度。
+- 實驗沒有重現論文增益（ImageNet、MobileNetV2-Tiny、150 epoch，+1.6 個百分點）。資料集、模型與訓練長度都不同。官方預設在最後 75 個 epoch 停止外層寬度增強並每個 epoch 排序，這裡全程增強並每 10 個 epoch 排序。
 
 ### 3.2 通道排序
 
-- 9 次排序（3 個 seed × 第 10、20、30 epoch）中，最大寬度輸出的變化最大是 8.6e-6（logit 約 20 到 31），也就是排序在實際訓練的權重上保持函數不變。
-- **9 次都沒有把任何通道移入 base。** 新增通道用預設初始化，而 PyTorch 的初始化依輸入通道數縮放，所以新權重較小（例如 `layers.0.conv1` 的 base 通道權重標準差約 0.070，新通道約 0.039）。未訓練時，每個群組中 base 通道重要度的最小值已是新通道最大值的 1.06 到 1.19 倍；訓練時 base 通道每一步都有梯度，差距維持住。
-- 排序只改變中間寬度保留哪些通道（×2 保留的 720 個通道中，未訓練時有 168 到 188 個被換掉）。所以 `+sort10` 對較寬的模型有小幅幫助（×1.5 +0.52、×2.0 +0.26），base 的差異應視為 seed 雜訊。
+- 9 次排序（3 個 seed 於第 10、20、30 epoch）中，最大寬度網路的輸出最大變化是 8.6e-6，而 logit 約為 20 至 31。排序在訓練後的權重上保持函數不變。
+- **9 次排序都沒有把任何通道移入 base 模型。** 新增通道採用 PyTorch 預設初始化並依最大輸入寬度縮放，權重較小。以 `layers.0.conv1` 為例，base 通道權重標準差約 0.070，新通道約 0.039。未訓練時，每個群組的最小 base 通道重要度已是最大新通道重要度的 1.06 至 1.19 倍。訓練時 base 通道每一步都有梯度，差距持續存在。
+- 排序只改變中間寬度保留的通道，例如 ×2 保留的 720 個通道在未訓練時換掉 168 至 188 個。這讓 `+sort10` 對較寬模型有小幅幫助（×1.5 +0.52、×2.0 +0.26），base 模型的差異屬 seed 雜訊。
 
 ### 3.3 深度增強
 
-在每個 stage 的最後一個 block 之後加 1 個額外 block（`--depth 1`），每種設定 3 個 seed。
+在每個 stage 最後一個 block 後加 1 個額外 block（`--depth 1`），每種設定 3 個 seed。
 
 | 方法 | test acc (%) | train acc (%) | 配對差異（百分點） |
 |---|---|---|---|
@@ -76,18 +76,18 @@ flowchart LR
 | 深度增強 | 86.87 ± 0.20 | 92.28 ± 0.16 | −0.05 ± 0.29 |
 | 寬度 + 深度增強 | 86.96 ± 0.05 | 92.77 ± 0.21 | +0.04 ± 0.34 |
 
-- 深度增強對 base 沒有可測量的效果，也沒有讓寬度增強變好。
-- 開啟所有額外 block 的匯出網路多 56% 參數（274,802 對 176,402），準確率卻相同（86.92 ± 0.17）。額外 block 是從恆等函數開始的殘差副本，只在被抽到時才訓練，40 epoch 內幾乎沒有學到東西。
+- 深度增強對 base 模型沒有可測量的效果，也沒有改善寬度增強。
+- 開啟所有額外 block 的匯出網路多 56% 參數（274,802 對 176,402），但準確率維持在 86.92 ± 0.17%。額外 block 從恆等函數開始且只在被抽到時更新，40 epoch 內學習量很少。
 
 ## 4. CIFAR-100 診斷
 
-CIFAR-10 的效果很小。本節檢查原因：設定不適合、實作有問題，或 NetAug 在這類設定本來就沒有效果。
+CIFAR-10 的效果很小。本節逐項排除三個原因：設定不適合、實作有問題，或方法在這個範圍本來就無效。
 
 ### 4.1 設計
 
-- **欠擬合的設定。** CIFAR-100，TinyResNet base 寬度 ×0.25（2、4、8、16 通道），訓練準確率只有 33.8%。另測 ×0.5 與 ×1。
-- **事先定好的判讀規則。** 配對差異的 95% 信賴區間（t 分布）下限大於 0：「有增益」；上限小於 +0.5 個百分點：「沒有實質增益」；其他：「無法判定」。
-- **對照組。** lr 0.2 加 weight decay 2.5e-4（NetAug 的兩個 loss 相加，等於放大梯度）；baseline 訓練 80 epoch（2 倍計算量，少於本環境中 NetAug 的約 2.6 倍）；單獨訓練的 ×2、×3 模型。
+- **欠擬合設定。** 在 CIFAR-100 上使用 TinyResNet base 寬度 ×0.25（2、4、8、16 通道），訓練準確率只有 33.8%。另外測試 ×0.5 與 ×1。
+- **事前判讀規則。** 配對差異的 95% 信賴區間（t 分布）下限大於 0 判為「有增益」；上限小於 +0.5 個百分點判為「沒有實質增益」；其餘判為「無法判定」。
+- **對照組。** 包含 lr 0.2 加 weight decay 2.5e-4（檢查兩個 loss 相加是否等同放大步長）、baseline 訓練 80 epoch（約 2 倍計算量，仍少於本環境 NetAug 的 2.6 倍），以及單獨訓練的 ×2 與 ×3 模型。
 
 ### 4.2 base 模型
 
@@ -95,7 +95,7 @@ CIFAR-10 的效果很小。本節檢查原因：設定不適合、實作有問�
 |---|---|---|---|---|---|
 | ×0.25 baseline | 8 | 32.54 | — | — | — |
 | ×0.25 NetAug | 8 | 32.41 | −0.14 [−0.76, +0.49] | +0.08 [−0.43, +0.58] | 沒有實質增益 |
-| ×0.25 NetAug，最大網路整體初始化（`--init max`） | 8 | 32.61 | +0.07 [−0.73, +0.87] | −0.17 [−1.00, +0.65] | 無法判定 |
+| ×0.25 NetAug，最大寬度網路整體初始化（`--init max`） | 8 | 32.61 | +0.07 [−0.73, +0.87] | −0.17 [−1.00, +0.65] | 無法判定 |
 | ×0.25 NetAug，後半停止增強（`--stop-aug 0.5`） | 8 | 32.22 | −0.33 [−1.06, +0.40] | −0.27 [−0.87, +0.32] | 沒有實質增益 |
 | ×0.25 NetAug，每 epoch 排序 + `--init max` | 8 | 32.09 | −0.46 [−1.23, +0.32] | −0.51 [−1.47, +0.46] | 沒有實質增益 |
 | ×0.25 NetAug，整個模型抽 ×1 或 ×2（`x(1/2) global`） | 8 | 32.04 | −0.50 [−1.31, +0.31] | −0.61 [−1.45, +0.24] | 沒有實質增益 |
@@ -108,10 +108,10 @@ CIFAR-10 的效果很小。本節檢查原因：設定不適合、實作有問�
 
 ![配對差異](../figures/paired_diff.png)
 
-- 沒有任何 NetAug 設定得到測試增益。×0.25 的預設 NetAug、後半停止增強、每 epoch 排序與整個模型抽 ×1/×2 四種設定皆判定為「沒有實質增益」（其中預設 NetAug 的上限 +0.49 只比門檻低 0.01）。
-- 多訓練 40 epoch 有顯著增益。本環境中 NetAug 每步時間約是 baseline 的 2.6 倍（論文為 +16.7%），所以這個計算量比較只適用於本環境。
-- 訓練準確率的差異隨 base 寬度增加（×0.25 +0.08、×0.5 +0.67、×1 +1.16），其中 ×1 的 95% 信賴區間下限大於 0，但測試準確率仍無增益（−0.10），和論文中 ResNet50 的情況相同。
-- 論文說越小的模型增益越大；這裡最欠擬合的 ×0.25 增益最小。
+- 沒有任何 NetAug 設定帶來測試增益。×0.25 的預設 NetAug、後半停止增強、每 epoch 排序與整個模型抽 ×1 或 ×2 四種設定皆判為「沒有實質增益」。其中預設 NetAug 上限為 +0.49，比門檻低 0.01。
+- baseline 多訓練 40 epoch 帶來顯著增益。本環境中 NetAug 每步時間約是 baseline 的 2.6 倍，而論文為 +16.7%，因此這個算力比較只適用於本環境。
+- 訓練準確率差異隨 base 寬度增加（×0.25 為 +0.08、×0.5 為 +0.67、×1 為 +1.16）。×1 的 95% 信賴區間下限大於 0，但測試準確率仍為 −0.10，與論文中 ResNet50 的趨勢相同。
+- 論文主張越小的模型增益越大，這裡最欠擬合的 ×0.25 反而增益最小。
 
 ### 4.3 匯出的寬模型
 
@@ -125,22 +125,22 @@ CIFAR-10 的效果很小。本節檢查原因：設定不適合、實作有問�
 | ×0.25，停止增強 0.5 | 34.33 | 34.73 | 同上 |
 | ×0.5 | 52.61 | 53.43 | 59.64（×2） |
 
-- 匯出的寬模型比單獨訓練的同寬度模型低 7.0 到 20.5 個百分點。每個群組各自抽寬度時，整個 ×3 網路幾乎不會被抽到；訓練中實際抽到的網路（1.9 萬到 9.2 萬個參數）匯出後平均是 36.97 ± 2.41%，而單獨訓練的 4.76 萬參數模型是 47.04%。
-- **寬路徑檢查**：整個網路一起抽 ×1 或 ×2 時，匯出的 ×2 是 41.39 ± 1.19%（n=8）。×2 網路只在約一半的步驟被訓練，事後對照的單獨訓練 20 epoch ×2 是 43.23 ± 0.90%（n=8），差 1.84 個百分點。這個對照不是事先設計的，所以判讀是「無法判定」：沒有看到明顯缺陷，也不能證明寬路徑沒有問題。
+- 匯出的寬模型比單獨訓練的同寬度模型低 7.0 至 20.5 個百分點。每個群組各自抽寬度時，整個 ×3 網路幾乎不會被抽到。訓練中實際抽到的網路（1.9 萬至 9.2 萬個參數）匯出後平均為 36.97 ± 2.41%，單獨訓練的 4.76 萬參數模型則達到 47.04%。
+- **寬路徑檢查。** 整個網路一起抽 ×1 或 ×2 時，匯出的 ×2 模型為 41.39 ± 1.19%（n=8），且只在約一半的步驟更新。事後補測的單獨訓練 20 epoch ×2 模型為 43.23 ± 0.90%（n=8），差 1.84 個百分點。因為對照屬事後補加，判讀維持「無法判定」：沒有明顯缺陷，也不能證明寬路徑完全正常。
 
 ### 4.4 梯度
 
 ![梯度](../figures/gradient.png)
 
-每 20 步記錄增強梯度與 base 梯度在 base 權重上的 cosine 與長度比。三種寬度的 cosine 都在 0.82 到 0.93，長度比在 0.87 到 0.97。cosine 0.82 到 0.92 時，垂直於 base 梯度的分量仍有 base 梯度長度的約 40% 到 57%，所以不能說增強梯度沒有新資訊。結果符合「NetAug 在這裡主要像放大步長」，但檢查這個想法的 lr 0.2 對照是「無法判定」，所以未證實。
+程式每 20 步記錄增強梯度與 base 梯度在 base 權重上的餘弦相似度與長度比。三種寬度的餘弦相似度都在 0.82 至 0.93，長度比在 0.87 至 0.97。餘弦相似度為 0.82 至 0.92 時，垂直於 base 梯度的分量仍占 base 梯度長度的 40% 至 57%，代表增強梯度仍帶有新方向。這個現象與「NetAug 在此主要像放大步長」相符，但檢查此假設的 lr 0.2 對照判為「無法判定」。
 
 ### 4.5 排序
 
-每 epoch 排序一次時，39 次排序每個 seed 總共只把 0 到 4 個通道換進 base，與第 3.2 節一致。
+每 epoch 排序一次時，39 次排序每個 seed 總共只把 0 至 4 個通道移入 base 模型，與第 3.2 節一致。
 
-### 4.6 MobileNetV2（初步，1 個 seed）
+### 4.6 MobileNetV2 步幅 32 初步測試（1 個 seed）
 
-論文的增益來自 MobileNet 類模型，所以也測了 torchvision MobileNetV2（寬度 0.35，52 萬個參數）。
+論文的增益來自 MobileNet 類模型，因此測試 torchvision MobileNetV2（寬度 0.35，總步幅 32，52 萬個參數）。
 
 | 設定 | baseline | NetAug |
 |---|---|---|
@@ -148,42 +148,37 @@ CIFAR-10 的效果很小。本節檢查原因：設定不適合、實作有問�
 | 40 epoch + 5 epoch warmup | 44.86% | 40.80%（匯出 ×2 42.27%、×3 42.46%） |
 | 10 epoch | 20.7% | 13.0% |
 
-- NetAug 的 base loss 從第 1 個 epoch 起就高於 baseline。增強梯度與 base 梯度的 cosine 在第 1 個 epoch 只有 0.25（長度比 3.1），之後 0.4 到 0.64（TinyResNet 是 0.8 到 0.93）。
-- 10 epoch 的排除實驗：NetAug lr 0.05 是 18.2%，NetAug α=0 是 19.6%，baseline lr 0.2 加 weight decay 2.5e-4 是 20.8%。所以包裝器的 forward 不是原因，單純加倍步長也不會讓 baseline 變差；問題在增強 loss 的梯度。
-- 新增通道改用 fan-out 初始化更差（10 epoch 10.0%），已撤回。warmup 讓第一個 epoch 的長度比降到 1.2，但 cosine 仍只有 0.12，NetAug 仍低 4.1 個百分點。
-- 這個模型不適合直接下結論：總步幅 32 讓 32×32 輸入最後只剩 1×1，baseline 只有 41.6%。寬度仍有幫助：寬度 0.5 單獨訓練是 45.02%（81.6 萬個參數）。
-- 3 個 seed 的 40 epoch 結果見第 4.7 節：baseline 41.08% 到 41.81%，NetAug（不排序）13.46% 到 36.50%。
-
-原始資料在 `runs/diag/mbv2_default_init/`。
+- NetAug 的 base loss 從第 1 個 epoch 就高於 baseline。第 1 個 epoch 增強梯度與 base 梯度的餘弦相似度只有 0.25，長度比達 3.1，之後升到 0.4 至 0.64（TinyResNet 為 0.8 至 0.93）。
+- 10 epoch 排除實驗顯示，NetAug lr 0.05 為 18.2%，NetAug `alpha=0` 為 19.6%，baseline lr 0.2 加 weight decay 2.5e-4 為 20.8%。包裝器前向與加倍步長都不是退化原因，退化來自增強 loss 的梯度。
+- 新增通道改用 fan-out 初始化降至 10.0%（10 epoch），已撤回。warmup 把第 1 個 epoch 的長度比降到 1.2，但餘弦相似度仍為 0.12，NetAug 仍落後 4.1 個百分點。
+- 這個模型不適合直接下結論，因為總步幅 32 把 32×32 輸入壓成 1×1，baseline 只有 41.61%。步幅 8 修正結果見第 5 節。
+- 3 個 seed 的 40 epoch 結果見第 4.7 節，baseline 為 41.08% 至 41.81%，不排序的 NetAug 為 13.46% 至 36.50%。原始資料在 `runs/diag/mbv2_default_init/`。
 
 ### 4.7 排序消融（3 個 seed）
 
-本節檢查通道排序的三個選擇是否影響訓練結果：排序範圍、重要度的合計方式，以及排序時怎麼處理 optimizer 狀態。官方實作只排序 inner 群組、重要度只用一個讀取者，而且排序時不重排動量。本套件預設排序所有可增強群組、加總所有 dense 讀取者的重要度，並重排 optimizer 狀態。差異見 [official_diff.md](../reference/official_diff.md)，排序的設計見 [design.md 第 5 節](design.md#5-通道排序)。
+本節檢查通道排序的三項設計：排序範圍、重要度合計方式，以及排序時的 optimizer 狀態處理。官方實作只排序 inner 群組、重要度只用一個讀取者，且不重排動量。本套件預設排序所有可增強群組、加總所有 dense 讀取者的重要度，並重排 optimizer 狀態。逐行差異見 [official_diff.md](../reference/official_diff.md)，設計見 [design.md 第 5 節](design.md#5-通道排序)。
 
-每個設定只改變一個因素，參考設定是 `all`。除了 `none`，所有設定都每個 epoch 排序一次（`--sort-every 1`）。實驗用 CIFAR-100、40 epoch、seed 0、1、2，模型是 MobileNetV2（`mbv2_035`）與 TinyResNet（`resnet_tiny`），共 45 次執行，全部在 RTX 3060 Ti 上以 bf16 執行。`resnet_tiny` 沒有 closed 群組，`closed` 會等於 `inner`，所以不執行。
+每個設定相對參考設定 `all` 只改變一個因素。除 `none` 外，所有設定都每個 epoch 排序一次（`--sort-every 1`）。實驗在 RTX 3060 Ti 上以 bf16 跑 CIFAR-100、40 epoch、seed 0 至 2，涵蓋 `mbv2_035` 與 `resnet_tiny`，共 45 次執行。`resnet_tiny` 沒有 closed 群組，因此省略 `closed`。
 
-| 設定 | 選項 | 檢查什麼 |
+| 設定 | 選項 | 檢查項目 |
 |---|---|---|
 | `none` | `--sort-every 0` | 不排序：排序本身的效果 |
 | `inner` | `--sort-scope inner` | 官方實作的排序範圍：只排序 inner 群組 |
-| `closed` | `--sort-scope closed` | 排序 inner 群組與 closed 群組（只有 `mbv2_035`） |
+| `closed` | `--sort-scope closed` | 排序 inner 群組與 closed 群組（僅 `mbv2_035`） |
 | `all` | `--sort-every 1` | 參考設定：所有可增強群組、加總重要度、重排 optimizer 狀態 |
-| `all-mean` | `--sort-agg mean` | 每個讀取者的 L1 先除以該讀取者每個通道的權重數，再加總 |
-| `all-single` | `--sort-agg single` | 只用第一個讀取者的 L1（官方實作只用一個讀取者） |
-| `all-keep` | `--sort-opt keep` | 不重排 optimizer 狀態（官方實作的作法），動量和參數的通道會錯位 |
-| `all-rebuild` | `--sort-opt rebuild` | 排序後清除 optimizer 狀態，動量從 0 開始；lr 排程不變 |
+| `all-mean` | `--sort-agg mean` | 每個讀取者的 L1 除以該讀取者每通道權重數後再加總 |
+| `all-single` | `--sort-agg single` | 只用第一個讀取者的 L1，對應官方實作 |
+| `all-keep` | `--sort-opt keep` | 不重排 optimizer 狀態，對應官方實作，動量與參數通道會錯位 |
+| `all-rebuild` | `--sort-opt rebuild` | 排序後清除 optimizer 狀態，動量歸零且 lr 排程不變 |
 
-每次排序在 jsonl 的 `sort_log` 記錄下列數值：
+每次排序會在 jsonl 的 `sort_log` 記錄以下四項指標：
 
 - 範圍內的群組數與這次改變順序的群組數（`groups`、`sorted_groups`）。
-- 排列和預設排序（加總重要度、所有可增強群組）不同的群組數（`diff_from_default`）。它確認這個設定真的改變了排列。
-- 移入 base 的通道數（`moved_into_base`）：排序後在 base 寬度內、排序前在 base 寬度外的通道。
-- 最大寬度網路在 500 張測試影像上的輸出最大變化（`max_abs_diff`，對照最大 logit `max_abs_logit`）。排序應保持函數不變，所以這個值應接近 0。
+- 排列不同於預設排序的群組數（`diff_from_default`），用來確認設定確實改變排列。
+- 移入 base 模型的通道數（`moved_into_base`），即排序前在 base 寬度外、排序後進入 base 寬度內的通道數。
+- 最大寬度網路在 500 張測試影像上的最大輸出變化（`max_abs_diff`，對照最大 logit `max_abs_logit`），用來驗證排序不改變函數。
 
-結果由 `examples/sort_report.py` 產生（見第 6 節），判讀規則同第 4.1 節。
-
-CIFAR-100，40 epoch，seed 0, 1, 2。
-數值是 3 個 seed 的平均；差異是同 seed 配對相減後的平均與 95% 信賴區間（t 分布）。
+以下數據由 `examples/sort_report.py` 產生（見第 7 節），判讀規則同第 4.1 節。數值是 3 個 seed 的平均，差異是同 seed 配對相減後的平均與 95% 信賴區間（t 分布）。
 
 | 模型 | 設定 | n | test acc (%) | 對 all（百分點） | 對 none（百分點） | 匯出 ×1.5 | 匯出 ×2 | 匯出 ×2.5 | 匯出 ×3 | 排序次數 | 每次排序改變順序的群組 | 每次排序與預設排序不同的群組 | 移入 base 的通道（全部排序合計） | 最大寬度輸出的最大變化 | 分鐘 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -205,44 +200,85 @@ CIFAR-100，40 epoch，seed 0, 1, 2。
 
 ![排序消融](../figures/sort_ablation.png)
 
-觀察：
+主要觀察如下：
 
-1. **MobileNetV2 上，NetAug 的結果在 seed 之間差很多；這 3 個 seed 中，排序都減少了損失。** 不排序時是 36.50%、28.06%、13.46%。同 seed 的 baseline 是 41.61%、41.81%、41.08%（seed 0 在 `runs/diag/mbv2_default_init/`，seed 1、2 在 `runs/sort_ablation_baseline.jsonl`）。`all` 在每個 seed 都比 `none` 高（+3.41、+5.06、+12.87 個百分點），但信賴區間跨過 0，判讀為無法判定。對 baseline，`none` 是 −15.49 [−43.70, +12.72]，`all` 是 −8.38 [−24.60, +7.84]，3 個 seed 都是負的；匯出的 ×3 模型（372 萬個參數）各設定的 3 個 seed 平均最高也只有 34.21%。
-2. **MobileNetV2 上，官方實作的排序範圍（`inner`）比 `all` 差**：−2.34 [−4.43, −0.25]，3 個 seed 都是負的（−1.96、−3.30、−1.75）。這是對 `all` 的 13 個比較之一，沒有做多重比較校正。`closed` 對 `all` 是 +0.06 [−5.20, +5.32]，判讀為無法判定。
-3. **TinyResNet 上，排序沒有實質增益**：`all` 對 `none` 是 −0.09 [−0.60, +0.42]，`inner` 對 `none` 是 −0.15 [−0.55, +0.24]，上限都小於 +0.5。其他設定對 `none` 都是無法判定。
-4. **重要度的合計方式與 optimizer 狀態的處理，只有 `all-mean`（MobileNetV2）可以判讀。** 它幾乎選出和 `all` 相同的排列（每次排序平均 0.1 個群組不同），差異 −0.02 [−0.08, +0.03]，沒有實質差異。其他設定都是無法判定（信賴區間寬 2.9 到 8.9 個百分點）。TinyResNet 上 `all-mean`、`all-keep`、`all-rebuild` 在 3 個 seed 都低於 `all`；`all-keep` 與 `all-rebuild` 匯出的各寬度也低 1.0 到 1.4 個百分點。
-5. **排序保持函數不變。** 最大寬度輸出的最大變化相對於最大 logit：TinyResNet 在 6.7e-7 以內，MobileNetV2 在 7.3e-4 以內（7.9e-3 對 logit 10.8）。MobileNetV2 的值較大，所以另外用 float64 重算（`runs/diag/sort_fp64/`）：用相同設定重跑 `all-single`、seed 2，直到第 7 epoch 的排序（就是 7.9e-3 的那一次；排序前的最大 logit 與原紀錄相同，表示重現了同一個模型）。這次排序前後的輸出差異在 float64 下是 2.6e-13，前 7 次排序都在 5.6e-12 以內。所以這是 float32 的捨入誤差被網路放大，不是排序改變了函數。移入 base 的通道數差很多：TinyResNet 每個執行的 39 次排序合計 0 到 2 個（與第 3.2、4.5 節一致），MobileNetV2 是 931 到 4,500 個。這可能是只有 MobileNetV2 的結果隨排序明顯變化的原因（未證實）。
+1. **MobileNetV2 的結果跨 seed 變異很大，排序在 3 個 seed 都減少損失。** 不排序時為 36.50%、28.06%、13.46%，同 seed baseline 為 41.61%、41.81%、41.08%（seed 0 在 `runs/diag/mbv2_default_init/`，seed 1 與 2 在 `runs/sort_ablation_baseline.jsonl`）。`all` 每個 seed 都高於 `none`（+3.41、+5.06、+12.87 個百分點），但信賴區間跨過 0。對 baseline 而言，`none` 為 −15.49 [−43.70, +12.72]，`all` 為 −8.38 [−24.60, +7.84]，匯出 ×3 模型（372 萬參數）的 3-seed 平均最高只有 34.21%。
+2. **MobileNetV2 上，`inner` 排序範圍低於 `all`。** 配對差異為 −2.34 [−4.43, −0.25]，3 個 seed 皆為負（−1.96、−3.30、−1.75）。此處是對 `all` 的 13 個比較之一，未做多重比較校正。`closed` 對 `all` 為 +0.06 [−5.20, +5.32]，無法判定。
+3. **TinyResNet 上，排序沒有實質增益。** `all` 對 `none` 為 −0.09 [−0.60, +0.42]，`inner` 對 `none` 為 −0.15 [−0.55, +0.24]，上限都低於 +0.5。其餘設定對 `none` 都無法判定。
+4. **重要度合計與 optimizer 狀態選項中，只有 MobileNetV2 的 `all-mean` 可判讀。** 它與 `all` 幾乎選出相同排列（每次排序僅 0.1 個群組不同），差異 −0.02 [−0.08, +0.03]。其餘設定信賴區間寬達 2.9 至 8.9 個百分點。TinyResNet 上 `all-mean`、`all-keep` 與 `all-rebuild` 在 3 個 seed 都低於 `all`，`all-keep` 與 `all-rebuild` 的匯出寬度也低 1.0 至 1.4 個百分點。
+5. **排序保持最大寬度網路函數不變。** 最大變化相對於最大 logit，在 TinyResNet 為 6.7e-7 以內，在 MobileNetV2 為 7.3e-4 以內（7.9e-3 對 10.8）。以 float64 重跑 `all-single` seed 2 至第 7 epoch（`runs/diag/sort_fp64/`）後，該次變化降至 2.6e-13，前 7 次排序都在 5.6e-12 以內，確認 7.9e-3 來自 float32 捨入誤差。移入 base 模型的通道數在 TinyResNet 合計僅 0 至 2 個，在 MobileNetV2 達 931 至 4,500 個。
 
 ### 4.8 可能的原因（未證實）
 
-論文的增益來自 ImageNet 上的 MobileNet 類模型，增強會加寬 inverted block 的 expand 通道，訓練 150 epoch 加 5 epoch warmup。本實驗的架構、資料集與訓練長度都不同。
+論文的增益來自 ImageNet 上的 MobileNet 類模型，訓練 150 epoch 加 5 epoch warmup，並加寬 inverted block 的 expand 通道。本專案的架構、影像解析度與訓練長度都不同。
 
-## 5. 限制
+## 5. 步幅 8 MobileNetV2 聚焦實驗（seed 0，Colab L4）
 
-- CIFAR-10 每種設定只有 3 個 seed；CIFAR-100 每種設定 8 個 seed；MobileNetV2 的第 4.6 節只有 1 個 seed，排序消融只有 3 個 seed。8 個 seed 的 TinyResNet 實驗中，小於約 0.5 個百分點的差異無法和 seed 雜訊區分；3 個 seed 的排序消融不確定性大得多（信賴區間半寬在 TinyResNet 最多 3.9、在 MobileNetV2 最多 16.7 個百分點）。
-- 只用 40 epoch（對照組 80 epoch）、32×32 影像與兩種架構，沒有測 ImageNet。
-- 部分執行期間顯示卡同時在跑其他程式，且後半批次在 Colab Tesla T4 上以 fp16 執行，所以執行時間只能大略參考。
+為了排除第 4.6 節步幅 32 壓縮與外層群組干擾，我們在 CIFAR-100 上使用總步幅 8 的 MobileNetV2 0.35（`mbv2_035_cifar`，最後特徵圖 4×4，524,228 個參數）執行聚焦實驗。事前協議、配方與判讀規則見 [experiment_plan.md](experiment_plan.md)。
 
-## 6. 重現
+收尾執行固定 `SEEDS="0"`、`AMP=fp16`、`LONG_EPOCHS=110`，8 個實驗組全部在 Colab L4 上完成，總耗時 153.40 分鐘（2.56 小時），資料存於 `runs/colab/focused_suite.jsonl`。因為只執行 1 個 seed，`examples/summarize_suite.py` 無法計算 95% 信賴區間（判讀欄為 `n/a`）。下表列出同 seed 差值供方向判讀。
 
-資料放在 `data/`（CIFAR 官方主機的 SSL 憑證過期時，用 `curl -L` 下載）。每次執行在 jsonl 檔加一行結果。
+| 實驗組 | epoch | 測試準確率（%） | 訓練準確率（%） | 耗時（分鐘） | 對 `baseline` | 對 `baseline_long` | 匯出 ×2 / ×3（%） |
+|---|---|---|---|---|---|---|---|
+| `baseline` | 40 | 70.41 | 86.01 | 6.83 | +0.00 | −1.46 | — |
+| `baseline_long` | 110 | **71.87** | 96.39 | 18.80 | +1.46 | +0.00 | — |
+| `inner_nosort` | 40 | 70.68 | 86.60 | 19.98 | +0.27 | −1.19 | 71.05 / 70.96 |
+| `inner_l1` | 40 | 70.33 | 86.90 | 19.36 | −0.08 | −1.54 | 71.26 / 71.36 |
+| `inner_gamma` | 40 | 68.71 | 83.51 | 19.49 | −1.70 | −3.16 | 70.04 / 69.88 |
+| `all_nosort` | 40 | 69.57 | 84.53 | 19.99 | −0.84 | −2.30 | 70.96 / 70.84 |
+| `all_l1` | 40 | 69.70 | 85.26 | 19.81 | −0.71 | −2.17 | 70.90 / 71.37 |
+| `distill` | 40 | 71.02 | 85.39 | 29.14 | +0.61 | −0.85 | 71.71 / 72.52 |
+
+![步幅 8 MobileNetV2 聚焦實驗](../figures/focused_suite.png)
+
+seed 0 的消融差值（百分點）：
+
+| 比較 | 差值（百分點） | 觀察 |
+|---|---|---|
+| `inner_l1` 對 `inner_nosort` | −0.35 | inner 群組加 L1 排序低於不排序 |
+| `inner_gamma` 對 `inner_nosort` | −1.97 | BN γ 排序顯著拉低 base 模型準確率 |
+| `inner_gamma` 對 `inner_l1` | −1.62 | BN γ 排序落後 L1 排序 |
+| `all_nosort` 對 `inner_nosort` | −1.11 | 加寬所有可增強群組落後只加寬 inner 群組 |
+| `all_l1` 對 `inner_l1` | −0.63 | 加寬並排序所有群組仍低於只處理 inner 群組 |
+| `distill` 對 `inner_l1` | +0.69 | 原位蒸餾提升 base 模型與匯出 ×3 準確率，但 GPU 耗時最高 |
+
+主要觀察如下：
+
+1. **修正步幅與加寬範圍消除了退化，但未勝過等時 baseline。** 改為步幅 8 把 40 epoch baseline 從 41.61% 提高到 70.41%，只加寬 inner 群組的 `inner_nosort` 達到 70.68%。等時 baseline `baseline_long`（110 epoch、18.80 分鐘）達到 71.87%，高於所有 NetAug 實驗組至少 1.19 個百分點。
+2. **原位蒸餾是 40 epoch 實驗組中最高分，但成本效率不如等時 baseline。** `distill` 達到 71.02%（對 `baseline` 為 +0.61、對 `inner_l1` 為 +0.69），匯出 ×3 模型更達 72.52%，但耗時 29.14 分鐘，仍比 18.80 分鐘的 `baseline_long` 低 0.85 個百分點。
+3. **只處理 inner 群組優於加寬所有可增強群組。** `all_nosort`（69.57%）與 `all_l1`（69.70%）都比對應的 inner 實驗組低 0.63 至 1.11 個百分點。
+4. **BN γ 重要度表現最差。** `inner_gamma` 降到 68.71%，比 `inner_nosort` 低 1.97 個百分點，也不如 L1 排序（70.33%）。
+5. **研究在此收尾。** 由於單 seed 觀察中所有增強實驗組皆落後等時 baseline，專案不執行第 2 階段，維持 [README.md](../../README.md) 的結論。
+
+## 6. 限制
+
+- 各實驗的 seed 數有限：CIFAR-10 為 3 個 seed，TinyResNet CIFAR-100 為 8 個 seed，步幅 32 MobileNetV2 初步測試為 1 個 seed，排序消融為 3 個 seed，步幅 8 聚焦實驗為 1 個 seed。8 個 seed 無法區分小於約 0.5 個百分點的差異，1 個 seed 無法計算信賴區間。
+- 訓練範圍僅涵蓋 32×32 CIFAR 影像、40 至 110 epoch 與兩種架構，沒有測試 ImageNet 150 epoch。
+- 早期本機測試期間顯示卡曾與其他程式共用，CIFAR-100 補齊批次跑在 Colab T4，聚焦實驗跑在 Colab L4。跨段落的耗時數值不可直接混比。
+
+## 7. 重現
+
+將資料放進 `data/`（若 CIFAR 官方主機 SSL 憑證過期，用 `curl -L` 下載）。每次執行會在目標 jsonl 檔附加一行紀錄。
 
 ```bash
-uv run python examples/check_widths_fake_data.py       # 假資料：每個寬度的大小與計算正確
-bash examples/run_cifar10_compare.sh                   # 第 3.1 節
-bash examples/run_cifar10_depth.sh                     # 第 3.3 節
+uv run python examples/check_widths_fake_data.py
+bash examples/run_cifar10_compare.sh
+bash examples/run_cifar10_depth.sh
 uv run python examples/summarize.py runs/cifar10_compare.jsonl runs/cifar10_depth.jsonl
 
-bash examples/run_diagnosis.sh                         # 第 4 節（全部 7 個階段，各 8 個 seed）
+bash examples/run_diagnosis.sh
 uv run python examples/summarize.py --ref-epochs 40 runs/diag/method_*.jsonl
-uv run python examples/plot_results.py --out runs/plots --ref-epochs 40 runs/diag/method_*.jsonl
+uv run python examples/plot_results.py --out docs/figures --ref-epochs 40 runs/diag/method_*.jsonl
 
-uv run python examples/sort_ablation.py --amp bf16     # 第 4.7 節（45 次執行，結果在 runs/sort_ablation.jsonl）
+uv run python examples/sort_ablation.py --amp bf16
 uv run python examples/sort_report.py runs/sort_ablation.jsonl --lang zh --plot docs/figures
+
+SEEDS="0" AMP=fp16 LONG_EPOCHS=110 bash examples/run_colab_suite.sh runs/colab/focused_suite.jsonl
+uv run python examples/summarize_suite.py runs/colab/focused_suite.jsonl --plot docs/figures
 ```
 
-- `run_diagnosis.sh` 的階段：`main`（8 個 seed）、`dose`（base 寬度 0.5、1.0）、`controls`、`alone`、`ablations`、`sanity`、`recipe`。已完成的執行會跳過。
-- `cifar_netaug.py` 的主要選項：`--width`（base 寬度倍數）、`--depth`、`--init {base,max}`、`--stop-aug`、`--sort-every`、`--granularity {group,global}`、`--grad-log-every N`、`--amp {bf16,fp16,off}`、`--warmup N`。
-- `sort_report.py` 把第 4.7 節的結果表印到標準輸出（`--lang en` 產生英文表頭），`--plot` 寫出 `sort_ablation.png`。
-- `examples/run_cifar100_regime.sh` 是較早的 CIFAR-100 對照腳本，本文件沒有使用它的結果。
-- MobileNetV2：`uv run python examples/cifar_netaug.py --model {mbv2_035,mbv2_050} --method {baseline,netaug} --dataset cifar100 --epochs 40 --seed {0,1,2} --eval-widths 1.0 2.0 3.0 --out <檔案>`，可加 `--warmup 5`、`--grad-log-every 20`、`--alpha 0` 或 `--lr 0.05 --wd 1e-3`。
+- `run_diagnosis.sh` 包含 7 個階段（`main`、`dose`、`controls`、`alone`、`ablations`、`sanity`、`recipe`），會跳過已完成的執行。
+- `cifar_netaug.py` 的主要選項包含 `--width`、`--depth`、`--init`、`--stop-aug`、`--sort-every`、`--granularity`、`--grad-log-every`、`--amp` 與 `--warmup`。
+- `sort_report.py` 輸出第 4.7 節的結果表並以 `--plot docs/figures` 重新產生 `docs/figures/sort_ablation.png`。
+- `summarize_suite.py` 輸出第 5 節的摘要表並以 `--plot docs/figures` 重新產生 `docs/figures/focused_suite.png`。
+- `examples/run_cifar100_regime.sh` 是早期對照腳本，本文件未引用其結果。
