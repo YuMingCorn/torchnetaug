@@ -1,10 +1,10 @@
 # neural_network_augmentation
 
-純 PyTorch 的神經網路增強（NetAug）套件 `torchnetaug`。專案已於 2026-12-11 完成實驗收尾：實作符合論文定義，但 NetAug 在本專案的 CIFAR 實驗（含 seed 0 的步幅 8 MobileNetV2 聚焦套件）中沒有勝過同時間 baseline。結論見 [README.md](README.md)，文件在 `docs/`（API 在 `docs/howto/usage.md`，設計與決定在 `docs/explanation/design.md`，聚焦實驗在 `docs/explanation/experiment_plan.md`）。
+純 PyTorch 的神經網路增強（NetAug）套件 `torchnetaug`。專案實驗研究已於 2026-12-13 收尾封存：實作符合論文定義，但 NetAug 與原位蒸餾在本專案的 CIFAR 實驗（含 seed 0 的步幅 8 MobileNetV2 聚焦實驗）中都沒有勝過等時 baseline。結論見 [README.md](README.md)，文件在 `docs/`（API 在 `docs/howto/usage.md`，設計在 `docs/explanation/design.md`，全部實驗結果與 `docs/figures/focused_suite.png` 在 `docs/explanation/experiments.md`，聚焦實驗事前協議在 `docs/explanation/experiment_plan.md`）。
 
 ## 驗證
 
-- 改完後執行 `uv run pytest` 與 `uvx ruff check .`。程式碼註解、命名、文件中英成對、glossary 用語、清單長度與文件範例都由它們檢查。
+- 改完後執行 `uv run pytest`、`uvx ruff check .` 與 `uvx ty check`。程式碼註解、命名、文件中英成對、glossary 用語、清單長度與文件範例都由它們檢查。
 - 不要為了符合規範而修改或重新格式化沒有其他改動的舊檔案。
 - 英文文件寫成 ASD-STE100 Issue 9 風格。測試只檢查句長與被動語態，其餘靠判斷。
 - 中文回應與中文文件也用短句、主動語態，每句一個指示。用語依 `docs/reference/glossary.md`。

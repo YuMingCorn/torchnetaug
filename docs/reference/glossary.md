@@ -32,7 +32,7 @@
 | 過擬合 | overfitting | 模型記住訓練資料，但泛化差 / the model fits the training data but generalizes poorly | |
 | 配方 | recipe | 訓練超參數與排程的組合 / a set of training hyperparameters and schedules | |
 | 原位蒸餾 | inplace distillation | 最大寬度網路用標籤訓練，其軟輸出以 KL 散度指導 base 模型與隨機增強網路 / train the max-width network on labels and distill its soft outputs via KL divergence to the base model and random augmented networks | In-place distillation |
-| 三明治取樣 | Sandwich sampling | 每步同時訓練最大寬度網路、base 模型與隨機增強網路的取樣方式 / sample the max-width network, the base model, and random augmented networks at each step | |
+| 三明治取樣 | Sandwich sampling | 每步同時訓練最大寬度網路、base 模型與隨機增強網路的取樣方式 / sample the max-width network, the base model, and random augmented networks at each step | 三明治取樣規則 / Sandwich Rule |
 | 加寬範圍 | widen scope | 選擇要加寬的群組範圍（全部可增強群組或只含 inner 群組） / the group scope widened during training (all free groups or inner groups only) | |
 
 ## 通道結構 / Channel structure
@@ -79,3 +79,6 @@
 | 訓練準確率 | train accuracy | 前 10,000 張訓練影像的 top-1 準確率，無資料增強 / top-1 accuracy on the first 10,000 training images, no data augmentation | |
 | 配對差異 | paired difference | 同一 seed 的兩個方法相減 / difference between two methods with the same seed | |
 | 官方實作 | official implementation | 論文作者（MIT HAN Lab）公開的程式 / the code released by the paper's authors (MIT HAN Lab) | |
+| 聚焦實驗 | focused suite | 在步幅 8 MobileNetV2 上比較 8 個實驗組的 CIFAR-100 收尾實驗 / the CIFAR-100 closeout experiment comparing 8 arms on stride-8 MobileNetV2 | 聚焦套件 |
+| 實驗組 | arm | 聚焦實驗中的單一訓練組態，如 baseline 或 distill / one training configuration in the focused suite, such as baseline or distill | |
+| 等時 baseline | equal-time baseline | 與 NetAug 花費約略相同 GPU 時間的較長 baseline 訓練，對應 baseline_long / a longer baseline run that uses roughly the same GPU time as NetAug, matching baseline_long | 長 baseline、同時間 baseline、同時間對照 |

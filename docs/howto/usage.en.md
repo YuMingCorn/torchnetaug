@@ -239,5 +239,5 @@ print(wrapped.max_sizes)
 |---|---|
 | `check_plain(model)` | Raises `TypeError` when the model already holds torchnetaug dynamic layers. `NetAugModel` and `analyze` call it first |
 | `inner_only_graph(model, example_inputs)` | Returns a `ChannelGraph` where only `inner` groups stay augmentable. Other groups keep their base width |
-| `inplace_distill_step(model, inputs, targets, criterion)` | Runs one inplace distillation step with the Sandwich Rule. The max-width network trains on labels, and the base model and random sub-networks train on its KL soft targets. Returns `(max_loss, base_loss)` |
+| `inplace_distill_step(model, inputs, targets, criterion)` | Runs one inplace distillation step with Sandwich sampling. The max-width network trains on labels, and the base model and random augmented networks train on its KL soft targets. Returns `(max_loss, base_loss)` |
 | `sort_channels_by_bn_gamma(model, optimizer)` | Sorts channels by the absolute gamma of the last BN in each group. Groups without a BN use the L1 importance of their readers |
